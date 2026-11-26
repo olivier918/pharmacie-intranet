@@ -33,6 +33,7 @@ const identite = require('./identite');
 const traces = require('./traces');
 const securite = require('./securite');
 const coffre = require('./coffre');
+const beta = require('./beta');   // espace d'essai : ne fait rien sans PILOT_ENV=beta
 paiement.installWebhook(app, express, { onPaid: marquerCreditPaye });
 
 // ─── Durcissement : en-tetes de securite et freins de debit (voir securite.js) ───
@@ -102,6 +103,12 @@ depots.installer(app, express, {
 domainePatient.installer(app, { base: () => basePatients() });
 
 app.use(auth.gate);           // portail : à placer avant le static et les routes /api de données
+
+// ─── Espace beta (voir beta.js) : bandeau et recopie. Sans PILOT_ENV=beta,
+// n'installe rien. APRES le portail — la recopie est reservee aux
+// administrateurs connectes — et AVANT le statique, qui servirait sinon le
+// HTML sans le bandeau.
+beta.installer(app, { getDb: () => db, ssl: reglageSSL, qui: (req) => identite.qui(req), estAdmin: (uid) => estAdministrateur(uid) });
 console.log(auth.AUTH_DISABLED
   ? '  🔓 Portail d\'accès DÉSACTIVÉ (définir GATE_PASSWORD pour l\'activer)'
   : '  🔒 Portail d\'accès ACTIF');
@@ -189,9 +196,19 @@ function refuserDisque(operation) {
 let mailMethod = null;      // 'brevo' | 'smtp' | null
 let mailTransport = null;
 let mailError = null;
-function mailFrom() { return process.env.MAIL_FROM || process.env.SMTP_USER || process.env.BREVO_SENDER || null; }
+function mailFrom() {
+  return process.env.MAIL_FROM || process.env.SMTP_USER || process.env.BREVO_SENDER
+    || (beta.estBeta() ? 'beta@pilot.invalid' : null);
+}
 
 function initMail() {
+  // En beta, aucun mail ne part, quelle que soit la cle posee (voir beta.js).
+  if (beta.estBeta()) {
+    mailMethod = 'beta';
+    mailError = null;
+    console.log('  ✉️  BETA : les mails sont retenus, jamais envoyés');
+    return;
+  }
   if (process.env.BREVO_API_KEY) {
     mailMethod = 'brevo';
     mailError = null;
@@ -249,6 +266,10 @@ function logSmsStatus() {
 
 // Envoi via l'API HTTPS de Brevo
 function sendViaBrevo({ to, cc, subject, text, from, attachments }) {
+  if (beta.estBeta()) {
+    beta.retenir('mail', beta.masquer(to));
+    return Promise.resolve({ id: 'beta-' + Date.now() });
+  }
   return new Promise((resolve, reject) => {
     const https = require('https');
     const payload = JSON.stringify({
@@ -872,6 +893,9 @@ app.get('/api/dev/dispo', (req, res) => {
 
 app.post('/api/dev/issue', async (req, res) => {
   try {
+    if (beta.estBeta()) {
+      return res.status(503).json({ ok: false, error: 'Désactivé en bêta : la boîte à idées ne crée pas de ticket GitHub depuis l\'espace d\'essai.' });
+    }
     if (!GH_REPO || !GH_TOKEN) {
       return res.status(503).json({ ok: false, error: 'Envoi non configuré (GITHUB_REPO / GITHUB_TOKEN)' });
     }
@@ -1245,6 +1269,10 @@ app.post('/api/send-mail', freins.mail[0], freins.mail[1], async (req, res) => {
     if (!atts.length) atts = null;
   }
   try {
+    if (mailMethod === 'beta') {
+      beta.retenir('mail', to.length + ' destinataire(s) ' + beta.masquer(to));
+      return res.json({ ok: true, id: 'beta-' + Date.now(), to, beta: true });
+    }
     if (mailMethod === 'brevo') {
       const r = await sendViaBrevo({ to, cc, subject, text, from, attachments: atts });
       return res.json({ ok: true, id: r.id, to });
@@ -1282,7 +1310,9 @@ function smsSender() {
   if (/^\d+$/.test(v)) return null;                      // purement numérique : refusé par la charte
   return v;
 }
-function smsConfigured() { return !!process.env.BREVO_API_KEY && !!smsSender(); }
+// En beta, le service se dit configure pour que les ecrans s'essaient jusqu'au
+// bout : l'envoi lui-meme est intercepte dans sendSmsViaBrevo.
+function smsConfigured() { return beta.estBeta() || (!!process.env.BREVO_API_KEY && !!smsSender()); }
 
 // 06 12 34 56 78 · +33 6 12 … · 0033612345678 → 33612345678.
 // Renvoie null pour un fixe, un numéro étranger ou un numéro incomplet.
@@ -1295,6 +1325,12 @@ function toMsisdnFR(raw) {
 }
 
 function sendSmsViaBrevo({ to, text, tag }) {
+  // TOUT SMS passe ici : envois manuels, programmes, alertes de temperature,
+  // offres. C'est donc ici, et pas plus haut, que la beta les retient.
+  if (beta.estBeta()) {
+    beta.retenir('sms', beta.masquer(to) + (tag ? ', ' + tag : ''));
+    return Promise.resolve({ id: 'beta-' + Date.now(), credits: null });
+  }
   return new Promise((resolve, reject) => {
     const https = require('https');
     const payload = JSON.stringify({
@@ -2293,6 +2329,10 @@ async function start() {
   catch (e) { console.error('  ⛔ Suivi RH indisponible :', e.message); }
   try { if (db) await offres.preparer(db); }
   catch (e) { console.error('  ⛔ Offres indisponibles :', e.message); }
+  // Beta : premiere mise en route sur une copie de la prod. AVANT les SMS
+  // programmes, qui sinon tourneraient une premiere fois sur une base vide.
+  try { await beta.recopierSiJamaisFait({ db, ssl: reglageSSL }); }
+  catch (e) { console.error('  ⛔ BETA — recopie de la prod impossible :', e.message); }
   if (db) smsProg.demarrer();
   await snapshotCurrent();   // point de restauration AVANT la purge de rétention
   if (await maint.pruneStored(db, DATA_FILE)) {

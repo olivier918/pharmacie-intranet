@@ -62,6 +62,11 @@ function formEncode(obj, prefix, out) {
 
 // ── Appel de l'API Stripe ──
 function stripeCall(method, path, params) {
+  // En beta, une cle live creerait de vrais liens de paiement sur de vrais
+  // credits (voir beta.js) : on refuse avant tout appel reseau.
+  if (!require('./beta').stripeAutorise(secretKey())) {
+    return Promise.reject(new Error('Bêta : Stripe n\'accepte qu\'une clé de test (sk_test_…).'));
+  }
   return new Promise((resolve, reject) => {
     const body = params ? formEncode(params) : null;
     const headers = {
