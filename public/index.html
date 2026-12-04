@@ -984,8 +984,9 @@ tr:hover td{background:#fafffe}
             <label class="cbl"><input type="radio" name="lc-caut-moyen" id="lc-mode-cb" value="cb" onchange="lcMajCaution()"> Préautorisation bancaire</label>
           </div>
           <div style="font-size:.74rem;color:var(--gray-500);margin-top:.4rem;line-height:1.5" id="lc-caut-aide">
-            La caution n'est jamais encaissée : le chèque est gardé en garantie et rendu au retour,
-            ou la somme est bloquée sur la carte sans être débitée.</div>
+            La caution n'est pas encaissée. Elle ne le sera que si le matériel n'est pas rendu deux
+            semaines après la première notification restée sans retour. Une caution en attente se
+            valide à sa réception, d'un clic sur « en attente » dans la liste.</div>
         </div>
 
         <!-- La livraison du matériel -->
@@ -2070,6 +2071,26 @@ tr:hover td{background:#fafffe}
     <div style="display:flex;gap:8px;margin-top:1rem">
       <button class="btn bp" onclick="saveRetour()"><svg class="ico"><use href="#ic-valider"></use></svg> Enregistrer le retour</button>
       <button class="btn bs" onclick="closeModal('retour-modal')">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<!-- Réception d'une caution restée en attente -->
+<div class="overlay" id="caution-modal">
+  <div class="mbox" style="max-width:480px">
+    <h3><svg class="ico"><use href="#ic-euro"></use></svg> Caution reçue</h3>
+    <div id="caut-info" style="background:var(--g-pale);padding:.75rem 1rem;border-radius:8px;margin-bottom:1rem;font-size:.85rem;line-height:1.45"></div>
+    <div class="fg" style="margin-bottom:.4rem">
+      <label>Nature de la caution reçue <span class="req">*</span></label>
+      <div class="cbrow">
+        <label class="cbl"><input type="radio" name="caut-nature" id="caut-nat-cheque" value="cheque"> Chèque conservé, non encaissé</label>
+        <label class="cbl"><input type="radio" name="caut-nature" id="caut-nat-cb" value="cb"> Préautorisation bancaire</label>
+      </div>
+    </div>
+    <div class="login-err" id="caut-err" style="color:var(--red);font-size:.8rem;min-height:1.1rem"></div>
+    <div style="display:flex;gap:8px;margin-top:.6rem">
+      <button class="btn bp" onclick="locCautionValider()"><svg class="ico"><use href="#ic-valider"></use></svg> Valider la réception</button>
+      <button class="btn bs" onclick="closeModal('caution-modal')">Annuler</button>
     </div>
   </div>
 </div>
@@ -6990,6 +7011,8 @@ function toggleLocForm(){
       const e=document.getElementById(i); if(e){ e.value=''; delete e.dataset.touche; }
     });
     document.getElementById('lc-caut-non').checked=true;
+    document.getElementById('lc-mode-cheque').checked=true;
+    lcMajCaution();
     updateLocSub();
     formEnVue(c);
   }
@@ -7109,7 +7132,17 @@ function locCautionEtat(l){
 // LECTURE AU LIEU DE MIGRATION : les dossiers déjà ouverts n'ont pas de
 // `cautionMode`. Ils datent de l'époque où il n'y avait que le chèque — c'est
 // donc ce qu'on répond pour eux, sans réécrire le bloc de données.
-function locCautionMode(l){ return (l && l.cautionMode==='cb') ? 'cb' : 'cheque'; }
+//
+// UNE CAUTION EN ATTENTE N'A PAS DE MOYEN. Le formulaire cochait « chèque »
+// d'office et l'enregistrait même quand rien n'avait été remis : le contrat
+// imprimait alors « chèque conservé » pour un chèque qui n'existait pas. Le
+// moyen ne se dit qu'une fois la caution reçue — et les dossiers en attente
+// qui portent encore ce « chèque » par défaut sont lus sans moyen, sans
+// réécriture (piège n°7).
+function locCautionMode(l){
+  if(locCautionEtat(l)!=='oui') return null;
+  return l.cautionMode==='cb' ? 'cb' : 'cheque';
+}
 const CAUTION_MODE_LBL={ cheque:'chèque conservé, non encaissé',
                          cb:'préautorisation bancaire' };
 function lcCautionMode(){
@@ -7120,11 +7153,14 @@ function lcCautionMode(){
 // moyen doit s'afficher dans tous les cas.
 window.lcMajCaution=function(){
   const due=lcCautionChoisie()!=='non';
+  // Le moyen ne se choisit que pour une caution REÇUE : en attente, rien n'a
+  // été remis, et proposer « chèque conservé » serait affirmer le contraire.
+  const recue=lcCautionChoisie()==='oui';
   const m=document.getElementById('lc-caut-mode');
-  if(m) m.style.display=due?'':'none';
+  if(m) m.style.display=recue?'':'none';
   // Pas de chèque à récupérer quand la garantie est une préautorisation : on
   // retire la case plutôt que de la laisser cocher une tâche impossible.
-  const cb=lcCautionMode()==='cb';
+  const cb=recue&&lcCautionMode()==='cb';
   const l=document.getElementById('lc-liv-cheque-l');
   if(l) l.style.display=(due&&!cb)?'':'none';
   const c=document.getElementById('lc-liv-cheque');
@@ -7248,7 +7284,7 @@ function saveLoc(){
     // plus si le cheque est dans le tiroir ou toujours attendu.
     caution:(lcCautionChoisie()!=='non'),
     cautionEtat:lcCautionChoisie(),
-    cautionMode:lcCautionMode(),
+    cautionMode:lcCautionChoisie()==='oui'?lcCautionMode():null,
     status:'nouveau'   // dossier débuté, pas encore saisi dans le logiciel de facturation
   };
   // Date de fin : on ne stocke un écart que si elle diffère du calcul —
@@ -7538,11 +7574,20 @@ function locCautionMontant(l){ return (l&&l.cautionMontant)||((LOC_TYPES[l&&l.ty
 // est gardé en garantie ; la carte est bloquée sans être débitée. Le contrat
 // dit aussi dans quels cas elle peut l'être — sans cette phrase, la garantie
 // n'en est pas une.
+//
+// LE DÉLAI EST CELUI DE LA PREMIÈRE NOTIFICATION. Un matériel non rendu à la
+// date de fin ne fait pas encaisser la caution : la pharmacie prévient
+// d'abord, et ce n'est qu'au bout de deux semaines sans retour après ce
+// premier avis que la garantie joue. Le patient doit pouvoir lire, sur ce
+// qu'il signe, qu'on ne se servira pas de son chèque par surprise.
 function locCautionContrat(l){
   const m=locCautionMontant(l).toFixed(2).replace('.',',');
-  const cas='en cas de non-restitution, de perte ou de détérioration du matériel, '
-    + 'ou de période de location non couverte par l\'Assurance Maladie restée impayée';
-  if(locCautionMode(l)==='cb'){
+  const cas='en cas de non-restitution du matériel <strong>deux semaines après la première '
+    + 'notification</strong> adressée au patient et restée sans retour, ainsi qu\'en cas de perte '
+    + 'ou de détérioration du matériel, ou de période de location non couverte par l\'Assurance '
+    + 'Maladie restée impayée';
+  const mode=locCautionMode(l);
+  if(mode==='cb'){
     return {
       cellule:m+' € — préautorisation bancaire (somme bloquée, non débitée)',
       clause:'La caution de <strong>'+m+' €</strong> fait l\'objet d\'une <strong>préautorisation '
@@ -7550,15 +7595,26 @@ function locCautionContrat(l){
         + 'L\'autorisation est libérée au retour du matériel complet et en bon état. '
         + 'La durée d\'une préautorisation étant limitée par la banque, la pharmacie pourra en demander '
         + 'le renouvellement si la location se prolonge au-delà de cette durée. '
-        + 'La somme ne pourra être débitée qu\''+cas+'.'
+        + 'La somme ne sera débitée qu\''+cas+'.'
     };
   }
+  if(mode==='cheque'){
+    return {
+      cellule:m+' € — chèque conservé, non encaissé',
+      clause:'La caution de <strong>'+m+' €</strong> est remise par <strong>chèque, qui n\'est pas '
+        + 'encaissé</strong> : il est conservé par la pharmacie à titre de garantie pendant toute la durée '
+        + 'de la location, puis restitué au patient au retour du matériel complet et en bon état. '
+        + 'Il ne sera encaissé qu\''+cas+'.'
+    };
+  }
+  // Caution en attente : rien n'a été remis, le contrat ne nomme donc aucun
+  // moyen — il dit seulement ce qui vaudra pour la caution une fois remise.
   return {
-    cellule:m+' € — chèque conservé, non encaissé',
-    clause:'La caution de <strong>'+m+' €</strong> est remise par <strong>chèque, qui n\'est pas '
-      + 'encaissé</strong> : il est conservé par la pharmacie à titre de garantie pendant toute la durée '
-      + 'de la location, puis restitué au patient au retour du matériel complet et en bon état. '
-      + 'Il ne pourra être encaissé qu\''+cas+'.'
+    cellule:m+' € — à remettre, non encaissée',
+    clause:'Une caution de <strong>'+m+' €</strong> est demandée pour cette location. '
+      + '<strong>Elle n\'est pas encaissée</strong> : elle est conservée par la pharmacie à titre de '
+      + 'garantie pendant toute la durée de la location, puis restituée au patient au retour du '
+      + 'matériel complet et en bon état. Elle ne sera encaissée qu\''+cas+'.'
   };
 }
 function locTypeLabel(t){ return (LOC_TYPES[t]&&LOC_TYPES[t].lbl)||t||'—'; }
@@ -7741,12 +7797,53 @@ function openRetour(id){
           }).join('')
         : '<div style="margin-top:.2rem;color:var(--gray-500)">Aucun accessoire enregistré à la sortie.</div>')
     +(locCautionEtat(l)==='oui'
-        ? '<div style="margin-top:.45rem;color:#E65100;font-weight:600">Caution de '+locCautionMontant(l)+' € encaissée à la sortie.</div>'
+        ? '<div style="margin-top:.45rem;color:#E65100;font-weight:600">Caution de '+locCautionMontant(l)+' € reçue à la sortie ('+CAUTION_MODE_LBL[locCautionMode(l)]+').</div>'
         : (locCautionEtat(l)==='attente'
             ? '<div style="margin-top:.45rem;color:#E65100;font-weight:600">Caution de '+locCautionMontant(l)+' € JAMAIS REÇUE — rien à restituer.</div>'
             : ''));
   openModal('retour-modal');
 }
+// ── Une caution en attente arrive ───────────────────────────────────────────
+// Sans ce geste, la caution reçue après coup obligeait à rouvrir tout le
+// dossier dans le formulaire — et personne ne le faisait : la liste disait
+// « en attente » pour un chèque rangé depuis trois semaines dans le tiroir.
+//
+// AUCUN MOYEN N'EST COCHÉ D'OFFICE. C'est la seule information que ce geste
+// apporte ; la pré-remplir, ce serait enregistrer « chèque » sur un clic
+// distrait, et le contrat suivant le répéterait.
+let cautRecueId=null;
+window.locCautionRecue=function(id){
+  const l=locations.find(function(x){ return x.id===id; });
+  if(!l||locCautionEtat(l)!=='attente') return;
+  cautRecueId=id;
+  document.getElementById('caut-nat-cheque').checked=false;
+  document.getElementById('caut-nat-cb').checked=false;
+  document.getElementById('caut-err').textContent='';
+  document.getElementById('caut-info').innerHTML='<strong>'+hEsc(l.nom||'')+' '+hEsc(l.prenom||'')+'</strong> · '
+    +hEsc(locTypeLabel(l.type))+(l.num?' · N° '+hEsc(l.num):'')
+    +'<br>Caution de <strong>'+locCautionMontant(l)+' €</strong>, attendue jusqu\'ici.';
+  openModal('caution-modal');
+};
+window.locCautionValider=function(){
+  const mode=document.getElementById('caut-nat-cb').checked?'cb'
+    :(document.getElementById('caut-nat-cheque').checked?'cheque':null);
+  if(!mode){ document.getElementById('caut-err').textContent='Précisez la nature de la caution reçue.'; return; }
+  // La fenêtre est une attente (piège n°5) : la resynchronisation a pu
+  // remplacer la collection pendant qu'on choisissait. On relit le dossier
+  // MAINTENANT, et un autre poste a pu valider la caution entre-temps.
+  const l=locations.find(function(x){ return x.id===cautRecueId; });
+  closeModal('caution-modal'); cautRecueId=null;
+  if(!l||locCautionEtat(l)!=='attente'){ renderLocs(); return; }
+  l.caution=true;
+  l.cautionEtat='oui';
+  l.cautionMode=mode;
+  l.cautionMontant=locCautionMontant(l);
+  l.cautionRecueLe=lcAujourdhui();
+  locAddComment(l,'Caution de '+l.cautionMontant+' € reçue — '+CAUTION_MODE_LBL[mode]+'.',true);
+  l.updatedAt=Date.now();
+  renderLocs();
+  saveNow();   // changement d'état : pas de débounce (piège n°6)
+};
 // Synchronise « matériel complet ? » avec le pointage : tout coché → Oui, sinon Non.
 function retMajComplet(){
   const manque=[...document.querySelectorAll('#ret-recap .ret-item')].some(function(c){ return !c.checked; });
@@ -8242,7 +8339,7 @@ function renderLocs(){
       <td style="white-space:nowrap">${l.dateDebut?new Date(l.dateDebut).toLocaleDateString('fr-FR'):'—'}</td>
       <td style="white-space:nowrap;${finStyle}">${locDateFin(l)}${renBadge}</td>
       <td style="text-align:center">${locCautionEtat(l)==='attente'
-        ? `<span class="badge" style="background:#FFF3E0;color:#E65100;border:1px solid #FFB74D;font-weight:700;padding:2px 8px;white-space:nowrap">${ico('heure')} ${locCautionMontant(l)}€ en attente</span>`
+        ? `<button type="button" class="badge" onclick="locCautionRecue(${l.id})" title="Caution reçue ? Cliquer pour la valider" style="background:#FFF3E0;color:#E65100;border:1px solid #FFB74D;font:inherit;font-weight:700;padding:2px 8px;white-space:nowrap;cursor:pointer">${ico('heure')} ${locCautionMontant(l)}€ en attente</button>`
         : (l.caution?ico('valider')+' '+locCautionMontant(l)+'€':'—')}</td>
       <td><span class="badge" style="${locStatColor(l.status)};padding:3px 9px">${l.status}</span>${alertLine}${sentLine}${retourLine}</td>
       <td class="no-print">
@@ -8800,6 +8897,10 @@ function editLoc(id){
   document.getElementById('lc-num').value=l.num||'';
   fillLocProvSelect(l.provenance||'');
   document.getElementById({oui:'lc-caut-oui',attente:'lc-caut-att',non:'lc-caut-non'}[locCautionEtat(l)]).checked=true;
+  // Le moyen n'était pas relu : rouvrir un dossier garanti par carte et
+  // l'enregistrer le repassait en « chèque », le bouton par défaut.
+  document.getElementById(locCautionMode(l)==='cb'?'lc-mode-cb':'lc-mode-cheque').checked=true;
+  lcMajCaution();
   updateLocSub();
   ((LOC_TYPES[l.type]&&LOC_TYPES[l.type].opts)||[]).forEach(function(o){
     const el=document.getElementById('lc-opt-'+o[0]);
@@ -8834,7 +8935,7 @@ function genContrat(){
     // pas encore encaissee.
     caution:(lcCautionChoisie()!=='non'),
     cautionEtat:lcCautionChoisie(),
-    cautionMode:lcCautionMode(),
+    cautionMode:lcCautionChoisie()==='oui'?lcCautionMode():null,
   };
   printContrat(l);
 }
