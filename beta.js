@@ -218,10 +218,16 @@ const PAGES = {
   '/planning.html': 'planning.html'
 };
 
+// Le bandeau se glisse avant la DERNIÈRE balise </body>. index.html en
+// contient une dizaine d'autres, dans les gabarits d'impression écrits en
+// chaînes JavaScript : la première est au milieu d'un <script>. Y insérer une
+// balise coupait le script en deux, et toute la page tombait — formulaire de
+// connexion compris, qui partait alors en POST nu (« Cannot POST / »).
 function marquerHtml(html) {
-  return String(html)
-    .replace(/<title>/i, '<title>[BÊTA] ')
-    .replace(/<\/body>/i, '<script src="/beta-bandeau.js"></script></body>');
+  const s = String(html).replace(/<title>/i, '<title>[BÊTA] ');
+  const i = s.toLowerCase().lastIndexOf('</body>');
+  if (i < 0) return s;
+  return s.slice(0, i) + '<script src="/beta-bandeau.js"></script>' + s.slice(i);
 }
 
 function installer(app, { getDb, ssl, qui, estAdmin }) {

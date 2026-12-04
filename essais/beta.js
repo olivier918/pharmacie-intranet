@@ -51,6 +51,20 @@ function frais() {
   const html = b.marquerHtml('<html><head><title>Pilot</title></head><body>x</body></html>');
   t('le titre porte [BÊTA]', html.includes('<title>[BÊTA] Pilot</title>'));
   t('le bandeau est glissé avant </body>', html.includes('<script src="/beta-bandeau.js"></script></body>'));
+  // Le cas en position de nuire : un </body> dans un script, AVANT le vrai.
+  const piege = b.marquerHtml('<html><head><title>P</title></head><body><script>var g=`<body>x</body>`;</script></body></html>');
+  t('un </body> dans un script n\'est pas touché', piege.includes('var g=`<body>x</body>`;</script>'));
+  t('le bandeau va avant le DERNIER </body>', piege.endsWith('<script src="/beta-bandeau.js"></script></body></html>'));
+  // Sur les vraies pages : chaque script en ligne doit encore se compiler une
+  // fois la page marquée. C'est exactement ce qui a cassé.
+  for (const pg of ['index.html', 'planning.html']) {
+    const marquee = b.marquerHtml(lire('public/' + pg));
+    let cassee = null;
+    for (const m of marquee.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([^]*?)<\/script>/gi)) {
+      try { new (require('vm').Script)(m[1]); } catch (e) { cassee = e.message; break; }
+    }
+    t(pg + ' marquée : tous les scripts se compilent encore' + (cassee ? ' (' + cassee + ')' : ''), !cassee);
+  }
   t('le journal ne garde que la fin d\'un numéro', b.masquer('+33612345678') === '…5678');
   for (const tb of ['app_images', 'app_data_history', 'app_acces', 'app_copie_beta']) {
     t('« ' + tb + ' » n\'est pas recopiée', b.EXCLUES.has(tb));
