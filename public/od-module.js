@@ -47,8 +47,14 @@
   // La boîte : ce qui attend une décision. Le plus récent en tête — au comptoir
   // on cherche presque toujours celui qui vient d'arriver.
   function odEnBoite(l) {
-    return (l || []).filter(d => d && !odRattache(d) && d.recuLe)
+    return (l || []).filter(d => d && !odRattache(d) && d.recuLe && !d.archiveLe)
       .slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  }
+  // Les traités : sortis de la boîte, gardés une semaine au cas où le patient
+  // rappelle, puis effacés par le serveur avec leur image.
+  function odArchives(l) {
+    return (l || []).filter(d => d && !odRattache(d) && d.archiveLe)
+      .slice().sort((a, b) => (b.archiveLe || 0) - (a.archiveLe || 0));
   }
   function odClasses(l) {
     return (l || []).filter(d => d && odRattache(d))
@@ -58,7 +64,10 @@
   // passage de la purge.
   function odRestant(d, maintenant) {
     if (!d || odRattache(d)) return null;
-    const fin = Number(d.ts || 0) + OD_JOURS * 86400000;
+    // Même départ que la purge du serveur (depots.js, departRetention) : la
+    // plus tardive de l'arrivée, du traitement et de la remise en boîte.
+    const fin = Math.max(Number(d.ts || 0), Number(d.archiveLe || 0), Number(d.remisLe || 0))
+      + OD_JOURS * 86400000;
     return Math.ceil((fin - (maintenant || Date.now())) / 86400000);
   }
   function odMotRestant(n) {
@@ -500,6 +509,7 @@
     const c = odRattCand[i]; if (!c) return;
     const d = odListe().find(function (x) { return x && x.id === odRattId; }); if (!d) return;
     d.lien = { type: c.type, ref: c.ref };
+    d.archiveLe = null;   // rattaché, il n'est plus une archive : il est conservé
     d.rattacheLe = Date.now(); d.rattachePar = (odUser() || {}).id || null;
     d.updatedAt = Date.now();
     if (typeof logAction === 'function') logAction('Dépôt rattaché', '');
@@ -855,13 +865,25 @@
   // ── Traité / supprimé ─────────────────────────────────────────────────────
   // « Traité » est la marche normale : l'ordonnance est saisie dans le LGO, elle
   // n'a plus rien à faire ici. On n'attend pas les sept jours.
+  // « TRAITÉ » ARCHIVE, IL N'EFFACE PLUS. L'effacement immédiat ne laissait
+  // aucun recours au patient qui rappelle le lendemain (« vous avez bien reçu
+  // mon ordonnance ? »). Le document sort de la boîte, reste une semaine dans
+  // les traités, puis la purge du serveur l'efface avec son image. Le geste
+  // étant réversible, il ne demande plus de confirmation.
   window.odTraite = function (id) {
-    const l = odListe(), i = l.findIndex(function (x) { return x && x.id === id; }); if (i < 0) return;
-    if (!confirm('Le document de ' + odIdentite(l[i]) + ' est traité ?\n\n'
-      + 'Il sera effacé de PILOT immédiatement, avec son image.')) return;
-    if (typeof markDeleted === 'function') markDeleted('depots', id);
-    if (typeof logAction === 'function') logAction('Dépôt traité et effacé', '');
-    l.splice(i, 1);
+    const d = odListe().find(function (x) { return x && x.id === id; }); if (!d) return;
+    d.archiveLe = Date.now();
+    d.archivePar = (odUser() || {}).id || null;
+    d.updatedAt = Date.now();
+    if (typeof logAction === 'function') logAction('Dépôt traité, archivé', '');
+    odSave(true); window.odRender();
+  };
+  window.odRemettre = function (id) {
+    const d = odListe().find(function (x) { return x && x.id === id; }); if (!d) return;
+    d.archiveLe = null;
+    d.remisLe = Date.now();     // sinon un dépôt de plus de sept jours partirait à la purge suivante
+    d.updatedAt = Date.now();
+    if (typeof logAction === 'function') logAction('Dépôt remis dans la boîte', '');
     odSave(true); window.odRender();
   };
 
@@ -1184,6 +1206,7 @@
   }
 
   function odCarte(d, dansBoite) {
+    if (dansBoite === 'archive') return odCarteArchive(d);
     const n = odRestant(d);
     const urgent = n != null && n <= 2;
     return '<div class="od-c' + (urgent ? ' urgent' : '') + '">'
@@ -1204,8 +1227,24 @@
       + '<div class="od-c-a">'
       + (dansBoite
           ? '<button class="btn bp sm" onclick="odFormRattacher(' + (+d.id) + ')">Rattacher à un dossier</button>'
-            + '<button class="btn bs sm" onclick="odTraite(' + (+d.id) + ')">Traité, effacer</button>'
+            + '<button class="btn bs sm" onclick="odTraite(' + (+d.id) + ')">Traité</button>'
           : '<button class="btn bs sm" onclick="odDetacher(' + (+d.id) + ')">Détacher</button>')
+      + '</div></div>';
+  }
+
+  function odCarteArchive(d) {
+    const n = odRestant(d);
+    return '<div class="od-c od-c-arch">'
+      + '<div class="od-c-h">'
+      +   '<span class="od-qui">' + E(odIdentite(d)) + '</span>'
+      +   '<span class="od-meta">Traité ' + E(odQuand(d.archiveLe))
+      +     (d.archivePar ? ' par ' + E(odPrenomDe(d.archivePar)) : '') + '</span>'
+      +   '<span class="od-reste">' + E(odMotRestant(n)) + '</span>'
+      + '</div>'
+      + '<div class="od-c-v">' + odVignettes(d) + '</div>'
+      + '<div class="od-c-a">'
+      +   '<button class="btn bs sm" onclick="odRemettre(' + (+d.id) + ')">Remettre dans la boîte</button>'
+      +   '<button class="btn bs sm" onclick="odFormRattacher(' + (+d.id) + ')">Rattacher à un dossier</button>'
       + '</div></div>';
   }
 
@@ -1248,6 +1287,15 @@
           + '<button class="btn bs sm" onclick="odAnnulerDemande(' + d.id + ')">Annuler</button>'
           + '</div></div>';
       }).join('');
+    }
+
+    const arch = odArchives(odListe());
+    const ha = document.getElementById('od-h-arch');
+    if (ha) ha.style.display = arch.length ? '' : 'none';
+    const ea = document.getElementById('od-arch');
+    if (ea) {
+      ea.style.display = arch.length ? '' : 'none';
+      ea.innerHTML = arch.map(function (d) { return odCarte(d, 'archive'); }).join('');
     }
 
     const hc = document.getElementById('od-h-classes');
@@ -1344,6 +1392,8 @@
     color:var(--gray-500);margin:26px 0 10px 2px}
 
   .od-c{background:#fff;border:1px solid #e7ece9;border-radius:13px;padding:14px 16px;margin-bottom:11px}
+  .od-c-arch{background:#f7f8f7;opacity:.85}
+  .od-c-arch .od-c-v{filter:grayscale(.6)}
   .od-c:hover{border-color:#cdd8d1}
   .od-c.urgent{border-color:#F3C9A0;background:#FFFBF6}
   .od-c-h{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
@@ -1494,6 +1544,8 @@
     + '<div id="od-boite"></div>'
     + '<div class="od-h" id="od-h-dem" style="display:none">Demandés au patient, en attente</div>'
     + '<div id="od-dem" style="display:none"></div>'
+    + '<div class="od-h" id="od-h-arch" style="display:none">Traités · effacés au bout d’une semaine</div>'
+    + '<div id="od-arch" style="display:none"></div>'
     + '<div class="od-h" id="od-h-classes" style="display:none">Rattachées à un dossier</div>'
     + '<div id="od-classes" style="display:none"></div>'
     + '</div>';

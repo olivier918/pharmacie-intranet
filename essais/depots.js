@@ -330,6 +330,39 @@ const corpsOk = (n) => ({ body: { nom: 'DUPONT', prenom: 'Marie',
     { params: { jeton: '../../etc/passwd' }, headers: {} });
   t('un jeton mal formé ne cherche même pas', r.corps.lien === false);
 
+  // ── « Traité » archive ; l'archive part au bout d'une semaine ──────────────
+  console.log('\nTraité : archivé, puis effacé une semaine plus tard');
+  {
+    const N = Date.UTC(2027, 0, 20, 10);
+    const A = [
+      // Arrivé il y a dix jours, traité HIER : c'est le cas en position de nuire —
+      // l'ancienne règle (départ = arrivée) l'aurait déjà effacé.
+      { id: 21, ts: N - 10 * J, recuLe: N - 10 * J, archiveLe: N - 1 * J },
+      { id: 22, ts: N - 20 * J, recuLe: N - 20 * J, archiveLe: N - 8 * J },   // traité il y a 8 jours
+      { id: 23, ts: N - 20 * J, recuLe: N - 20 * J, remisLe: N - 2 * J },     // remis en boîte avant-hier
+      { id: 24, ts: N - 30 * J, archiveLe: N - 20 * J, lien: { type: 'location', ref: 1 } }  // rattaché
+    ];
+    const pa = D.aPurger(A, N).map(x => x.id);
+    t('TRAITÉ HIER, ARRIVÉ IL Y A DIX JOURS : il reste encore six jours', pa.indexOf(21) < 0);
+    t('traité il y a huit jours : il part', pa.indexOf(22) >= 0);
+    t('remis dans la boîte : la semaine repart de la remise', pa.indexOf(23) < 0);
+    t('rattaché, il est conservé quoi qu’il porte d’autre', pa.indexOf(24) < 0);
+    t('LA RÈGLE N’AVANCE JAMAIS UN EFFACEMENT : un archivage « dans le passé » ne raccourcit rien',
+      D.departRetention({ ts: N, archiveLe: N - 30 * J }) === N);
+    // Le compte à rebours affiché doit dire la même chose que la purge.
+    const od = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'od-module.js'), 'utf8');
+    t('l’écran compte à partir du même départ que la purge',
+      /Math\.max\(Number\(d\.ts \|\| 0\), Number\(d\.archiveLe \|\| 0\), Number\(d\.remisLe \|\| 0\)\)/.test(od));
+    const traite = od.slice(od.indexOf('window.odTraite = function'), od.indexOf('window.odRemettre = function'));
+    t('« TRAITÉ » N’EFFACE PLUS RIEN : ni splice, ni pierre tombale',
+      traite.length > 0 && !/splice|markDeleted/.test(traite) && /d\.archiveLe = Date\.now\(\)/.test(traite)
+      && /d\.updatedAt = Date\.now\(\)/.test(traite));
+    t('un traité sort de la boîte', /d\.recuLe && !d\.archiveLe\)/.test(od));
+    t('il apparaît dans la section des traités, d’où il se remet ou se rattache',
+      /id="od-h-arch"/.test(od) && /onclick="odRemettre\(/.test(od) && /odCarte\(d, 'archive'\)/.test(od));
+    t('rattacher un traité le sort des archives', /d\.lien = \{ type: c\.type, ref: c\.ref \};\n\s*d\.archiveLe = null;/.test(od));
+  }
+
   console.log('\n' + ok + ' vérifications, ' + ko + ' échec(s)\n');
   process.exit(ko ? 1 : 0);
 })();

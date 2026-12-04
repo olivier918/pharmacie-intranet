@@ -100,9 +100,18 @@ function rattache(d) {
 // Non rattaché, plus vieux que sept jours. Un dépôt rattaché est devenu la
 // pièce d'un dossier : le toucher ici, ce serait vider un dossier de location
 // par un effet de bord.
+//
+// LA SEMAINE PART DU DERNIER GESTE. Un dépôt classé « traité » est archivé :
+// il garde sept jours à compter de ce jour-là, pour qu'on puisse encore le
+// retrouver si le patient rappelle. Remis dans la boîte, il repart pour sept
+// jours. La règle ne fait donc que RECULER l'effacement par rapport à
+// l'arrivée — jamais l'avancer : on prend la plus tardive des trois dates.
+function departRetention(d) {
+  return Math.max(Number(d.ts || 0), Number(d.archiveLe || 0), Number(d.remisLe || 0));
+}
 function aPurger(l, maintenant, jours) {
   const limite = maintenant - (jours == null ? DEPOT_JOURS : jours) * 86400000;
-  return (l || []).filter(d => d && !rattache(d) && Number(d.ts || 0) < limite);
+  return (l || []).filter(d => d && !rattache(d) && departRetention(d) < limite);
 }
 
 // Les identifiants d'images qu'un dépôt détient.
@@ -114,7 +123,7 @@ function imagesDuDepot(d) {
 module.exports = {
   DEPOT_JOURS, DEPOT_MAX_FICHIERS, DEPOT_MAX_OCTETS, DEPOT_TYPES,
   nouveauJeton, jetonValide, liste, parJeton, rattache, jourParis,
-  aPurger, imagesDuDepot,
+  aPurger, departRetention, imagesDuDepot,
 
   /* ──────────────────────────────────────────────────────────────────────────
      installer(app, express, deps)
