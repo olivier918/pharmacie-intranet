@@ -3341,7 +3341,7 @@ setInterval(async()=>{
         if(Array.isArray(d.groupesMsg))groupesMsg=d.groupesMsg;
         if(Array.isArray(d.litiges))litiges=d.litiges;
         if(Array.isArray(d.facturesManq))facturesManq=d.facturesManq;
-        if(Array.isArray(d.smsProg))smsProg=d.smsProg;
+        if(Array.isArray(d.smsProg)){ smsProg=d.smsProg; if(window.vcRender)try{vcRender();}catch(_e){} }
         snapIds();   // resynchro : nouvelle référence des ids (une suppression venue d'un autre poste n'est pas re-signalée comme locale)
         _suppressSave=true; try{ renderAll(); if(typeof rnRender==='function'){try{rnRender();}catch(_e){}} if(typeof plRender==='function'){try{plRender();}catch(_e){}} } finally { _suppressSave=false; }
       }
@@ -8342,11 +8342,17 @@ function renderLocs(){
         ? `<button type="button" class="badge" onclick="locCautionRecue(${l.id})" title="Caution reçue ? Cliquer pour la valider" style="background:#FFF3E0;color:#E65100;border:1px solid #FFB74D;font:inherit;font-weight:700;padding:2px 8px;white-space:nowrap;cursor:pointer">${ico('heure')} ${locCautionMontant(l)}€ en attente</button>`
         : (l.caution?ico('valider')+' '+locCautionMontant(l)+'€':'—')}</td>
       <td><span class="badge" style="${locStatColor(l.status)};padding:3px 9px">${l.status}</span>${alertLine}${sentLine}${retourLine}</td>
-      <td class="no-print">
-        <div style="display:flex;gap:5px;flex-wrap:wrap">
+      <td class="no-print" style="width:1%">
+        <!-- LES BOUTONS SUR UNE SEULE LIGNE. Avec un retour à la ligne permis,
+             la largeur minimale de la cellule tombait à un seul bouton : le
+             tableau lui donnait cette largeur-là, empilait huit boutons deux
+             par deux, et chaque dossier prenait la hauteur de cinq lignes
+             pendant que les colonnes de texte restaient à moitié vides. -->
+        <div style="display:flex;flex-direction:column;gap:5px;align-items:flex-start">
           <select style="font-size:.73rem;padding:3px;border-radius:5px;border:1px solid var(--gray-200)" onchange="updLocStatus(${l.id},this.value)">
             ${LOC_STATUSES.map(s=>`<option${l.status===s?' selected':''}>${s}</option>`).join('')}
           </select>
+          <div style="display:flex;gap:5px;flex-wrap:nowrap">
           <button class="btn bs btn-ico" onclick="openLocOrdos(${l.id})" title="Ordonnances archivées (${nOrdo})">${ico('ordonnance')}${nOrdo?`<span style="font-size:.65rem;font-weight:700">${nOrdo}</span>`:''}</button>
           <button class="btn bs btn-ico" onclick="openLocComments(${l.id})" title="Commentaires / historique (${nCom})">${ico('messagerie')}${nCom?`<span style="font-size:.65rem;font-weight:700">${nCom}</span>`:''}</button>
           ${l.status==='retourné'?`<button class="btn bp btn-ico" onclick="cloturerLoc(${l.id})" title="Saisi en facturation : clôturer le dossier">${ico('valider')}</button>`:''}
@@ -8355,6 +8361,7 @@ function renderLocs(){
           <button class="btn bs btn-ico" onclick="editLoc(${l.id})" title="Modifier">${ico('modifier')}</button>
           <button class="btn bs btn-ico" onclick="genContratId(${l.id})" title="Contrat">${ico('document')}</button>
           <button class="btn bd btn-ico" onclick="deleteLoc(${l.id})" title="Supprimer">${ico('corbeille')}</button>
+          </div>
         </div>
       </td>
     </tr>`;}).join('')||`<tr><td colspan="9" style="text-align:center;color:var(--gray-500);padding:1.5rem">Aucune location pour ce filtre</td></tr>`}</tbody></table>`;
@@ -13990,6 +13997,7 @@ document.getElementById('dv-date').value=new Date().toISOString().split('T')[0];
 <script src="sa-module.js"></script>
 <script src="cc-module.js"></script>
 <script src="rp-module.js"></script>
+<script src="vc-module.js"></script>
 <script src="vq-module.js"></script>
 <script src="et-module.js"></script>
 <script src="of-module.js"></script>
