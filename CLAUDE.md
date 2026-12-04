@@ -988,5 +988,19 @@ pas (Sonnette, Aide, Remplacement, Verrouiller, Déconnexion). Masquer l'en-têt
 ramène la page à exactement 390.
 
 Ce n'est donc **pas** un défaut des modules : inutile de chercher dans une carte
-ou une grille. Tant que ce n'est pas corrigé, tout écran neuf héritera du
-défilement latéral.
+ou une grille.
+
+**Corrigé le 04/12/2026** dans `public/theme.css` : sous 640 px, les boutons de
+l'en-tête perdent leur texte et ce qui ne tient pas défile *dans* l'en-tête
+(`.h-right{overflow-x:auto}`), au lieu d'élargir la page. Vérifié à 375 px sur
+huit sections : la page fait exactement la largeur de l'écran.
+
+## Le thème : une couche, pas une réécriture
+
+`public/theme.css` est chargé **après** la feuille d'index.html et ne redéfinit
+que les fondations (couleurs, police Inter, rayons, ombres) et les composants
+communs (en-tête, menu, cartes, champs, boutons, tableaux, fenêtres). Il ne
+touche à aucune hauteur ni largeur structurante. Retirer la ligne `<link>` rend
+l'ancien aspect à l'identique. Un nouveau module hérite du thème s'il emploie
+les classes communes (`.card`, `.fg`, `.btn`, `.bp`/`.bs`, `.twrap`, `.mbox`) et
+les variables (`--g-mid`, `--gray-200`…) plutôt que des couleurs écrites en dur.
