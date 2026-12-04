@@ -43,6 +43,17 @@ eval(bloc);
 console.log('Le format français');
 t('une date de la base s’affiche en français', dobFr('1948-03-12') === '12/03/1948');
 t('une valeur vide ne devient pas une date', dobFr('') === '' && dobFr(null) === '');
+// Le cas qui faisait redemander la date à chaque location : la fiche porte la
+// date dans l'ancienne forme, telle que l'ont rangée d'autres écrans.
+t('UNE FICHE À L’ANCIENNE FORME « 12/03/1948 » SE RELIT — la case n’est plus vide',
+  dobFr('12/03/1948') === '12/03/1948');
+t('... et la validation l’accepte telle quelle, sans rien redemander',
+  dobIso(dobFr('12/03/1948')) === '1948-03-12');
+t('un horodatage complet se relit aussi', dobFr('1948-03-12T00:00:00.000Z') === '12/03/1948');
+t('« — » ou une valeur illisible restent vides, sans inventer de date',
+  dobFr('—') === '' && dobFr('12 mars') === '' && dobFr('3/4/1960') === '');
+t('PLUS AUCUN AFFICHAGE NE CONSTRUIT UNE DATE À PARTIR DE LA FICHE BRUTE',
+  !/p\.dob\+'T12:00'/.test(ix));
 t('et le français revient en base au format qui se trie',
   dobIso('12/03/1948') === '1948-03-12');
 t('LE 3 AVRIL RESTE LE 3 AVRIL — jamais le 4 mars',

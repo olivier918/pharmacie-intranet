@@ -5351,7 +5351,7 @@ function openThread(id){
   let sub=`Type : ${t.type} · Statut : ${t.status==='open'?'En cours':'Clos'}`;
   if(t.patient){
     const p=t.patient;
-    const parts=[p.dob?new Date(p.dob+'T12:00').toLocaleDateString('fr-FR'):'',p.tel,p.mail,p.med].filter(Boolean);
+    const parts=[dobFr(p.dob),p.tel,p.mail,p.med].filter(Boolean);
     sub+=` · ${[p.nom+' '+p.prenom,...parts].filter(Boolean).join(' — ')}`;
   }
   document.getElementById('chat-sub').textContent=sub;
@@ -6019,9 +6019,18 @@ function cancelEditPatient(){
 // seules. EN BASE, RIEN NE CHANGE : on continue de stocker AAAA-MM-JJ, le seul
 // format qui se trie et se compare. La conversion vit ici, et nulle part
 // ailleurs — deux conversions finiraient par diverger.
-function dobFr(iso){
-  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||''));
-  return m?(m[3]+'/'+m[2]+'/'+m[1]):'';
+// DEUX FORMES COHABITENT EN BASE, et la relecture doit lire les deux. Des
+// écrans plus anciens (préparations, bilans) ont rangé la date telle qu'elle
+// était tapée, « 12/03/1948 », et `upsertPatient` l'a recopiée sur la fiche.
+// Ne reconnaître que l'ISO laissait la case VIDE pour ces patients : le
+// formulaire de location redemandait une date déjà connue, à chaque dossier.
+// Traduire à la lecture, sans réécrire les fiches (piège n°7).
+function dobFr(v){
+  const s=String(v==null?'':v).trim();
+  let m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if(m) return m[3]+'/'+m[2]+'/'+m[1];
+  m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+  return m?(m[1]+'/'+m[2]+'/'+m[3]):'';
 }
 function dobIso(fr){
   const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(fr||'').trim());
@@ -6193,7 +6202,7 @@ function _renderPatientsTableau(){
     <thead><tr>${boSortHead(PAT_COLS,patSort,'sortPatients')}</tr></thead>
     <tbody>${f.map(({p,idx})=>`<tr>
       <td><strong>${p.nom}</strong></td><td>${p.prenom}</td>
-      <td style="white-space:nowrap">${p.dob?new Date(p.dob+'T12:00').toLocaleDateString('fr-FR'):'—'}</td>
+      <td style="white-space:nowrap">${dobFr(p.dob)||'—'}</td>
       <td>${p.adresse||'—'}</td><td>${p.commune||'—'}</td><td>${p.tel||'—'}</td><td>${p.mail||'—'}</td>
       <td style="white-space:nowrap">
         <button class="btn bs btn-ico" onclick="editPatient(${idx})" title="Modifier">${ico('modifier')}</button>
@@ -6235,7 +6244,7 @@ function acPatient(nomId, prenomId, dobId, dropId, telId, mailId, adresseId, com
   drop.innerHTML=m.map((p,i)=>`
     <div class="ac-item" onmousedown="fillPatient(${i})">
       <strong>${hEsc(p.nom)} ${hEsc(p.prenom)}</strong>
-      <span>${p.dob?hEsc(new Date(p.dob+'T12:00').toLocaleDateString('fr-FR')):''} ${p.tel?'· '+hEsc(p.tel):''}</span>
+      <span>${hEsc(dobFr(p.dob))} ${p.tel?'· '+hEsc(p.tel):''}</span>
     </div>`).join('')
     + `<div class="ac-item ac-neuf" onmousedown="acNouveau('${dropId}','${prenomId}')">
          + Nouveau patient — «&nbsp;${hEsc(brut||'')}&nbsp;»
