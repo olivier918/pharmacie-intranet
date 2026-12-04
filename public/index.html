@@ -8335,7 +8335,7 @@ function renderLocs(){
       <td><strong>${l.nom}</strong> ${l.prenom}${locTel(l)?`<div style="font-size:.7rem;color:var(--gray-500);white-space:nowrap">${ico('telephone')} ${locTel(l)}</div>`:''}</td>
       <td style="white-space:nowrap">${l.prescripteur?ico('medecin')+' '+l.prescripteur:'<span style="color:var(--gray-500)">—</span>'}</td>
       <td>${locTypeLabel(l.type)}${locOptsStr(l)!=='—'?`<div style="font-size:.7rem;color:var(--gray-500)">${locOptsStr(l)}</div>`:''}${l.provenance?`<div style="font-size:.7rem;color:var(--gray-500);margin-top:2px">${ico('retour')} ${hEsc(locProvLabel(l.provenance))}</div>`:''}</td>
-      <td style="white-space:nowrap">${l.num||'—'}</td>
+      <td><div style="max-width:110px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"${l.num?` title="${hEsc(l.num)}"`:''}>${l.num?hEsc(l.num):'—'}</div></td>
       <td style="white-space:nowrap">${l.dateDebut?new Date(l.dateDebut).toLocaleDateString('fr-FR'):'—'}</td>
       <td style="white-space:nowrap;${finStyle}">${locDateFin(l)}${renBadge}</td>
       <td style="text-align:center">${locCautionEtat(l)==='attente'
