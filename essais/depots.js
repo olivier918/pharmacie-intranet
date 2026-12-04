@@ -360,6 +360,14 @@ const corpsOk = (n) => ({ body: { nom: 'DUPONT', prenom: 'Marie',
     t('un traité sort de la boîte', /d\.recuLe && !d\.archiveLe\)/.test(od));
     t('il apparaît dans la section des traités, d’où il se remet ou se rattache',
       /id="od-h-arch"/.test(od) && /onclick="odRemettre\(/.test(od) && /odCarte\(d, 'archive'\)/.test(od));
+    t('LE BOUTON « DÉTACHER » A LAISSÉ PLACE À « TRAITÉ » sur les rattachés',
+      !/onclick="odDetacher\(/.test(od) && /onclick="odTraiteRattache\(/.test(od));
+    const tr = od.slice(od.indexOf('window.odTraiteRattache = function'), od.indexOf('window.odRemettre = function'));
+    t('« TRAITÉ » SUR UN RATTACHÉ NE TOUCHE NI AU LIEN NI À L’ARCHIVE — le dossier garde sa pièce',
+      tr.length > 0 && !/lien\s*=|archiveLe|splice|markDeleted/.test(tr) && /d\.traiteLe = Date\.now\(\)/.test(tr));
+    t('... et la purge ne le voit toujours pas',
+      D.aPurger([{ id: 31, ts: 0, traiteLe: 1, lien: { type: 'location', ref: 2 } }], Date.now()).length === 0);
+    t('il quitte la liste des rattachés', /odRattache\(d\) && !d\.traiteLe\)/.test(od));
     t('rattacher un traité le sort des archives', /d\.lien = \{ type: c\.type, ref: c\.ref \};\n\s*d\.archiveLe = null;/.test(od));
   }
 

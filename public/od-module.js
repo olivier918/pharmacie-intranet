@@ -56,8 +56,11 @@
     return (l || []).filter(d => d && !odRattache(d) && d.archiveLe)
       .slice().sort((a, b) => (b.archiveLe || 0) - (a.archiveLe || 0));
   }
+  // Un rattaché marqué « traité » quitte cet écran, et SEULEMENT cet écran :
+  // il est une pièce de son dossier, où il reste. La purge ne le voit pas —
+  // rattacher, c'est conserver.
   function odClasses(l) {
-    return (l || []).filter(d => d && odRattache(d))
+    return (l || []).filter(d => d && odRattache(d) && !d.traiteLe)
       .slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
   }
   // Combien de jours avant l'effacement. Zéro ou moins : il part au prochain
@@ -878,6 +881,17 @@
     if (typeof logAction === 'function') logAction('Dépôt traité, archivé', '');
     odSave(true); window.odRender();
   };
+  // Sur un document rattaché, « Traité » ne range rien en archive et n'efface
+  // rien : il retire seulement la carte de la boîte de réception. Le document
+  // reste dans son dossier, avec la rétention du dossier.
+  window.odTraiteRattache = function (id) {
+    const d = odListe().find(function (x) { return x && x.id === id; }); if (!d || !odRattache(d)) return;
+    d.traiteLe = Date.now();
+    d.traitePar = (odUser() || {}).id || null;
+    d.updatedAt = Date.now();
+    if (typeof logAction === 'function') logAction('Dépôt rattaché traité', '');
+    odSave(true); window.odRender();
+  };
   window.odRemettre = function (id) {
     const d = odListe().find(function (x) { return x && x.id === id; }); if (!d) return;
     d.archiveLe = null;
@@ -1228,7 +1242,7 @@
       + (dansBoite
           ? '<button class="btn bp sm" onclick="odFormRattacher(' + (+d.id) + ')">Rattacher à un dossier</button>'
             + '<button class="btn bs sm" onclick="odTraite(' + (+d.id) + ')">Traité</button>'
-          : '<button class="btn bs sm" onclick="odDetacher(' + (+d.id) + ')">Détacher</button>')
+          : '<button class="btn bs sm" onclick="odTraiteRattache(' + (+d.id) + ')">Traité</button>')
       + '</div></div>';
   }
 
