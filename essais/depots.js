@@ -367,6 +367,13 @@ const corpsOk = (n) => ({ body: { nom: 'DUPONT', prenom: 'Marie',
       tr.length > 0 && !/lien\s*=|archiveLe|splice|markDeleted/.test(tr) && /d\.traiteLe = Date\.now\(\)/.test(tr));
     t('... et la purge ne le voit toujours pas',
       D.aPurger([{ id: 31, ts: 0, traiteLe: 1, lien: { type: 'location', ref: 2 } }], Date.now()).length === 0);
+    t('UN RATTACHÉ TRAITÉ RESTE CONSULTABLE : il figure dans les archives',
+      /function odArchives\(l\) \{\n\s*return \(l \|\| \[\]\)\.filter\(d => d && \(odRattache\(d\) \? d\.traiteLe : d\.archiveLe\)\)/.test(od));
+    t('les archives s’ouvrent d’un bouton, avec une recherche hors de la zone redessinée',
+      /onclick="odArchBascule\(\)"/.test(od) && /id="od-arch-q"/.test(od)
+      && od.indexOf('id="od-arch-q"') < od.indexOf('<div id="od-arch"'));
+    t('un rattaché remis dans la boîte retrouve la liste des rattachés, lien intact',
+      /if \(odRattache\(d\)\) \{\n\s*d\.traiteLe = null;/.test(od));
     t('il quitte la liste des rattachés', /odRattache\(d\) && !d\.traiteLe\)/.test(od));
     t('rattacher un traité le sort des archives', /d\.lien = \{ type: c\.type, ref: c\.ref \};\n\s*d\.archiveLe = null;/.test(od));
   }

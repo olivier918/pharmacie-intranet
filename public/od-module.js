@@ -50,11 +50,16 @@
     return (l || []).filter(d => d && !odRattache(d) && d.recuLe && !d.archiveLe)
       .slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
   }
-  // Les traités : sortis de la boîte, gardés une semaine au cas où le patient
-  // rappelle, puis effacés par le serveur avec leur image.
+  // LES ARCHIVES : tout ce qu'on a marqué « traité ». Deux sortes, qui ne
+  // vivent pas aussi longtemps :
+  //   - non rattaché : gardé une semaine, puis effacé par le serveur ;
+  //   - rattaché : pièce d'un dossier, conservé. Aucun écran de dossier
+  //     n'affiche ses pièces venues d'ici : sans cette liste, un rattaché
+  //     traité n'aurait plus été visible nulle part.
+  function odArchQuand(d) { return Number(odRattache(d) ? d.traiteLe : d.archiveLe) || 0; }
   function odArchives(l) {
-    return (l || []).filter(d => d && !odRattache(d) && d.archiveLe)
-      .slice().sort((a, b) => (b.archiveLe || 0) - (a.archiveLe || 0));
+    return (l || []).filter(d => d && (odRattache(d) ? d.traiteLe : d.archiveLe))
+      .slice().sort((a, b) => odArchQuand(b) - odArchQuand(a));
   }
   // Un rattaché marqué « traité » quitte cet écran, et SEULEMENT cet écran :
   // il est une pièce de son dossier, où il reste. La purge ne le voit pas —
@@ -894,6 +899,10 @@
   };
   window.odRemettre = function (id) {
     const d = odListe().find(function (x) { return x && x.id === id; }); if (!d) return;
+    if (odRattache(d)) {
+      d.traiteLe = null; d.updatedAt = Date.now();
+      odSave(true); window.odRender(); return;
+    }
     d.archiveLe = null;
     d.remisLe = Date.now();     // sinon un dépôt de plus de sept jours partirait à la purge suivante
     d.updatedAt = Date.now();
@@ -1247,20 +1256,27 @@
   }
 
   function odCarteArchive(d) {
-    const n = odRestant(d);
+    const lie = odRattache(d);
+    const par = lie ? d.traitePar : d.archivePar;
     return '<div class="od-c od-c-arch">'
       + '<div class="od-c-h">'
       +   '<span class="od-qui">' + E(odIdentite(d)) + '</span>'
-      +   '<span class="od-meta">Traité ' + E(odQuand(d.archiveLe))
-      +     (d.archivePar ? ' par ' + E(odPrenomDe(d.archivePar)) : '') + '</span>'
-      +   '<span class="od-reste">' + E(odMotRestant(n)) + '</span>'
+      +   '<span class="od-meta">Traité ' + E(odQuand(odArchQuand(d)))
+      +     (par ? ' par ' + E(odPrenomDe(par)) : '') + '</span>'
+      +   (lie
+          ? '<span class="od-lie">' + E(odDossierCourt(d)) + '</span>'
+          : '<span class="od-reste">' + E(odMotRestant(odRestant(d))) + '</span>')
       + '</div>'
       + '<div class="od-c-v">' + odVignettes(d) + '</div>'
       + '<div class="od-c-a">'
       +   '<button class="btn bs sm" onclick="odRemettre(' + (+d.id) + ')">Remettre dans la boîte</button>'
-      +   '<button class="btn bs sm" onclick="odFormRattacher(' + (+d.id) + ')">Rattacher à un dossier</button>'
+      +   (lie ? '' : '<button class="btn bs sm" onclick="odFormRattacher(' + (+d.id) + ')">Rattacher à un dossier</button>')
       + '</div></div>';
   }
+  // Repliées par défaut : elles ne sont pas le travail du jour. La recherche
+  // vit HORS de la zone redessinée toutes les huit secondes (piège n°9).
+  let odArchOuvert = false;
+  window.odArchBascule = function () { odArchOuvert = !odArchOuvert; window.odRender(); };
 
   window.odRender = function () {
     if (!document.getElementById('sec-depots')) return;
@@ -1303,13 +1319,23 @@
       }).join('');
     }
 
-    const arch = odArchives(odListe());
+    const archTous = odArchives(odListe());
+    const aq = String((document.getElementById('od-arch-q') || {}).value || '').trim().toLowerCase();
+    const arch = aq ? archTous.filter(function (d) { return odIdentite(d).toLowerCase().indexOf(aq) >= 0; }) : archTous;
     const ha = document.getElementById('od-h-arch');
-    if (ha) ha.style.display = arch.length ? '' : 'none';
+    if (ha) ha.style.display = archTous.length ? '' : 'none';
+    const hb = document.getElementById('od-arch-b');
+    if (hb) hb.textContent = (odArchOuvert ? '▾ ' : '▸ ') + 'Archives · ' + archTous.length;
+    const hz = document.getElementById('od-arch-z');
+    if (hz) hz.style.display = odArchOuvert ? '' : 'none';
+    const hy = document.getElementById('od-arch-aide');
+    if (hy) hy.style.display = (odArchOuvert && archTous.length) ? '' : 'none';
     const ea = document.getElementById('od-arch');
     if (ea) {
-      ea.style.display = arch.length ? '' : 'none';
-      ea.innerHTML = arch.map(function (d) { return odCarte(d, 'archive'); }).join('');
+      ea.style.display = odArchOuvert ? '' : 'none';
+      ea.innerHTML = arch.length
+        ? arch.map(function (d) { return odCarte(d, 'archive'); }).join('')
+        : '<div class="od-vide">Aucune archive à ce nom.</div>';
     }
 
     const hc = document.getElementById('od-h-classes');
@@ -1407,6 +1433,9 @@
 
   .od-c{background:#fff;border:1px solid #e7ece9;border-radius:13px;padding:14px 16px;margin-bottom:11px}
   .od-c-arch{background:#f7f8f7;opacity:.85}
+  .od-arch-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .od-arch-b{border:none;background:none;font:inherit;font-weight:700;color:inherit;cursor:pointer;padding:0;text-transform:inherit;letter-spacing:inherit}
+  #od-arch-q{font-size:.82rem;padding:5px 9px;border:1px solid var(--gray-200);border-radius:7px;text-transform:none;letter-spacing:0}
   .od-c-arch .od-c-v{filter:grayscale(.6)}
   .od-c:hover{border-color:#cdd8d1}
   .od-c.urgent{border-color:#F3C9A0;background:#FFFBF6}
@@ -1558,10 +1587,14 @@
     + '<div id="od-boite"></div>'
     + '<div class="od-h" id="od-h-dem" style="display:none">Demandés au patient, en attente</div>'
     + '<div id="od-dem" style="display:none"></div>'
-    + '<div class="od-h" id="od-h-arch" style="display:none">Traités · effacés au bout d’une semaine</div>'
-    + '<div id="od-arch" style="display:none"></div>'
     + '<div class="od-h" id="od-h-classes" style="display:none">Rattachées à un dossier</div>'
     + '<div id="od-classes" style="display:none"></div>'
+    + '<div class="od-h od-arch-h" id="od-h-arch" style="display:none">'
+    +   '<button type="button" class="od-arch-b" id="od-arch-b" onclick="odArchBascule()">Archives</button>'
+    +   '<span id="od-arch-z" style="display:none"><input id="od-arch-q" placeholder="Chercher un nom…" autocomplete="off" oninput="odRender()"></span>'
+    + '</div>'
+    + '<div class="od-vide-s" id="od-arch-aide" style="display:none;margin:-2px 0 8px">Non rattachés : effacés une semaine après leur traitement. Rattachés : conservés avec leur dossier.</div>'
+    + '<div id="od-arch" style="display:none"></div>'
     + '</div>';
 
   const OD_MODALES =
