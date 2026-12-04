@@ -372,8 +372,22 @@ async function initDB() {
     const { Pool } = require('pg');
     db = new Pool({
       connectionString: DATABASE_URL,
-      ssl: reglageSSL()
+      ssl: reglageSSL(),
+      // Une connexion qui ne vient pas en 15 s est une erreur, pas une
+      // attente sans fin : la requête échoue, le poste le dit et réessaie.
+      connectionTimeoutMillis: 15000,
+      // Les connexions au repos sont rendues au bout de 30 s, et sondées
+      // entre-temps : une coupure du réseau de l'hébergeur ne laisse pas dans
+      // le pool une connexion morte qu'on découvrirait à la requête suivante.
+      idleTimeoutMillis: 30000,
+      keepAlive: true
     });
+    // SANS CET ÉCOUTEUR, NODE S'ARRÊTE NET. Une connexion au repos que
+    // PostgreSQL ou le réseau coupe (redémarrage de la base, rotation du mot
+    // de passe) émet 'error' sur le pool ; non écoutée, elle fait tomber le
+    // serveur, et toute l'officine voit « serveur injoignable » le temps du
+    // redémarrage. Le pool, lui, sait remplacer la connexion perdue.
+    db.on('error', function (e) { console.error('  🐘 PostgreSQL : connexion au repos perdue —', e.message); });
     // Create table if not exists
     await db.query(`
       CREATE TABLE IF NOT EXISTS app_data (
@@ -2339,7 +2353,10 @@ async function start() {
     console.log('  🧹 Rétention : anciennes livraisons (>' + maint.DELIV_DAYS + 'j) / préparations (>' + maint.PREPS_DAYS + 'j) purgées au démarrage');
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  // Le proxy de l'hébergeur garde ses connexions ouvertes plus longtemps que
+  // les 5 s par défaut de Node : il réutilisait une connexion que Node venait
+  // de fermer, d'où des 502 sporadiques que le poste prenait pour une panne.
+  const serveurHttp = app.listen(PORT, '0.0.0.0', () => {
     console.log('');
     console.log('╔══════════════════════════════════════════════════╗');
     console.log('║   Pharmacie du Centre — Intranet                ║');
@@ -2367,7 +2384,15 @@ async function start() {
     console.log('╚══════════════════════════════════════════════════╝');
     console.log('');
   });
+  serveurHttp.keepAliveTimeout = 65000;
+  serveurHttp.headersTimeout = 66000;
 }
+
+// Une promesse rejetée sans gestionnaire ne doit ni passer inaperçue ni
+// arrêter le serveur : on la journalise, et l'officine continue de travailler.
+process.on('unhandledRejection', function (e) {
+  console.error('  ⚠️  Promesse rejetée sans gestionnaire :', e && e.message ? e.message : e);
+});
 
 // Démarrage uniquement en exécution directe (`node server.js`). En require (tests),
 // on n'ouvre ni port ni connexion : on expose les fonctions de fusion pour les vérifier.

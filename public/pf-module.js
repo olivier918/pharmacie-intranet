@@ -253,7 +253,15 @@
   function pfLireChamps() {
     const f = pfCourante; if (!f) return;
     f.nom = v('pf-nom').toUpperCase(); f.prenom = v('pf-prenom');
-    f.dob = (typeof dobIso === 'function' ? (dobIso(v('pf-dob')) || '') : v('pf-dob'));
+    // UNE DATE INCOMPLÈTE N'EFFACE PAS LA DATE CONNUE. Ce relevé tourne à
+    // chaque champ quitté, puis la fiche est redessinée : `dobIso(…)||''`
+    // vidait la date enregistrée dès qu'on retouchait la case, et la fiche
+    // repartait sans. Champ vidé exprès : vide ; date valable : retenue ;
+    // sinon on garde ce qu'on avait.
+    const dobTape = v('pf-dob').trim();
+    if (!dobTape) f.dob = '';
+    else if (typeof dobIso === 'function') f.dob = dobIso(dobTape) || f.dob || '';
+    else f.dob = dobTape;
     f.adresse = v('pf-adresse'); f.tel = v('pf-tel');
     f.priseEnCharge = v('pf-pec'); f.livraison = v('pf-livr');
     f.prescripteur = v('pf-presc'); f.traitant = v('pf-trait');
@@ -307,13 +315,14 @@
 
       // PATIENT
       + '<div class="pf-sec"><h3>Patient</h3><div class="pf-grid">'
-      + champTexte('pf-nom', 'Nom', f.nom, "acPatient('pf-nom','pf-prenom','pf-dob','pf-ac','pf-tel',null,'pf-adresse',null)")
-      + '<div class="ac-drop" id="pf-ac" style="display:none"></div>'
+      + champTexte('pf-nom', 'Nom', f.nom, "acPatient('pf-nom','pf-prenom','pf-dob','pf-ac','pf-tel',null,'pf-adresse',null)",
+          null, null, '<div class="ac-drop" id="pf-ac" style="display:none"></div>')
       + champTexte('pf-prenom', 'Prénom', f.prenom)
-      + champTexte('pf-dob', 'Date de naissance', (typeof dobFr === 'function' ? dobFr(f.dob) : f.dob), 'dobMasque(this)', 'JJ/MM/AAAA')
+      + champTexte('pf-dob', 'Date de naissance', (typeof dobFr === 'function' ? dobFr(f.dob) : f.dob), 'dobMasque(this)', 'JJ/MM/AAAA',
+          'inputmode="numeric" maxlength="10"')
       + '<div class="pf-f"><label>Âge</label><input type="text" value="' + E(pfAge(f.dob)) + '" disabled></div>'
       + champTexte('pf-adresse', 'Adresse', f.adresse)
-      + champTexte('pf-tel', 'Téléphone', f.tel)
+      + champTexte('pf-tel', 'Téléphone', f.tel, null, '06 12 34 56 78', 'inputmode="tel"')
       + champDate('pf-pec', 'Date de prise en charge', f.priseEnCharge)
       + champDate('pf-livr', 'Date de livraison', f.livraison)
       + '</div></div>'
@@ -461,7 +470,10 @@
 
   function pfAge(dob) {
     if (!dob) return '';
-    const d = new Date(String(dob).slice(0, 10) + 'T12:00'), n = new Date();
+    // Les deux formes de date cohabitent dans l'annuaire : ptNaiss les lit.
+    const iso = (typeof window.ptNaiss === 'function') ? window.ptNaiss(dob) : String(dob).slice(0, 10);
+    if (!iso) return '';
+    const d = new Date(iso + 'T12:00'), n = new Date();
     if (isNaN(d)) return '';
     let a = n.getFullYear() - d.getFullYear();
     const m = n.getMonth() - d.getMonth();
@@ -473,10 +485,16 @@
     return '<label class="pf-cb"><input type="checkbox" id="' + id + '"' + (coche ? ' checked' : '')
       + ' onchange="pfChamp()"> ' + E(lbl) + '</label>';
   }
-  function champTexte(id, lbl, val, oninput, ph) {
-    return '<div class="pf-f"><label>' + E(lbl) + '</label><input type="text" id="' + id + '" value="' + E(val || '')
-      + '"' + (ph ? ' placeholder="' + E(ph) + '"' : '')
-      + (oninput ? ' oninput="' + oninput + '"' : '') + ' onchange="pfChamp()" autocomplete="off"></div>';
+  // `attrs` : attributs en plus, écrits ici même (jamais une saisie). `dedans` :
+  // un bloc posé dans la case, sous le champ — la liste de suggestions, qui
+  // doit avoir son champ pour seul voisin (clavier) et une case positionnée
+  // pour s'afficher sous lui.
+  function champTexte(id, lbl, val, oninput, ph, attrs, dedans) {
+    return '<div class="pf-f"' + (dedans ? ' style="position:relative"' : '') + '><label>' + E(lbl) + '</label>'
+      + '<input type="text" id="' + id + '" value="' + E(val || '')
+      + '"' + (ph ? ' placeholder="' + E(ph) + '"' : '') + (attrs ? ' ' + attrs : '')
+      + (oninput ? ' oninput="' + oninput + '"' : '') + ' onchange="pfChamp()" autocomplete="off">'
+      + (dedans || '') + '</div>';
   }
   function champDate(id, lbl, val) {
     return '<div class="pf-f"><label>' + E(lbl) + '</label><input type="date" id="' + id + '" value="'

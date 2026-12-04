@@ -723,7 +723,7 @@
       a.download = mois + ' NAVETTE SALAIRES-PHARMACIE FERRAN.xlsx';
       document.body.appendChild(a); a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-      dos.genereLe = new Date().toISOString().slice(0, 10);
+      dos.genereLe = (typeof isoLocal === 'function') ? isoLocal(new Date()) : new Date().toISOString().slice(0, 10);
       dos.generePar = (window.currentUser && (window.currentUser.prenom + ' ' + window.currentUser.nom)) || '';
       dos.updatedAt = Date.now();
       nvSauver(); nvRender();

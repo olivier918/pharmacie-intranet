@@ -218,6 +218,10 @@
   window.mdOnglet = function (v) { mdVue = v; mdRender(); };
 
   window.mdRender = function () {
+    if (typeof window.garderSaisie === 'function') return window.garderSaisie('md-q', mdRendre);
+    mdRendre();
+  };
+  function mdRendre() {
     const el = document.getElementById('md-bo'); if (!el) return;
     const idx = mdIndex();
     const sources = mdSources();
@@ -236,7 +240,7 @@
       + (mdVue === 'fiches' ? mdVueFiches(q, idx, sources)
          : mdVue === 'rattacher' ? mdVueRattacher(rat)
          : mdVueDoublons(dbl));
-  };
+  }
 
   function mdCompte(f, sources, idx) {
     return (sources || []).filter(function (s) {
@@ -251,8 +255,8 @@
       + 'value="' + E(q) + '" oninput="mdRender()"></div>';
     const l = mdListe().filter(function (f) {
       if (!q) return true;
-      return ((f.nom || '') + ' ' + (f.prenom || '') + ' ' + (f.spec || '') + ' ' + (f.cabinet || '')
-        + ' ' + (f.alias || []).join(' ')).toLowerCase().includes(q);
+      return rechCorrespond(q, (f.nom || '') ,  (f.prenom || '') ,  (f.spec || '') ,  (f.cabinet || '')
+        ,  (f.alias || []).join(' '));
     }).sort((a, b) => String(a.nom || '').localeCompare(String(b.nom || ''), 'fr', { sensitivity: 'base' }));
 
     if (!l.length) {

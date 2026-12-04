@@ -111,7 +111,7 @@
   window.vcChercher = function () {
     const q = String((document.getElementById('vc-q') || {}).value || '').trim().toLowerCase();
     vcRes = q.length < 2 ? [] : vcColl('patients').filter(function (p) {
-      return p && ((p.nom || '') + ' ' + (p.prenom || '')).toLowerCase().indexOf(q) >= 0;
+      return p && rechCorrespond(q, (p.nom || '') ,  (p.prenom || ''));
     }).slice(0, 30);
     const el = document.getElementById('vc-res'); if (!el) return;
     el.innerHTML = q.length < 2

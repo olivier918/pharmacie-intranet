@@ -418,8 +418,8 @@
     const l = coEtat.labos.filter(function (g) {
       if (coUrgence && g.urgence !== coUrgence) return false;
       if (!q) return true;
-      return String(g.labo || '').toLowerCase().indexOf(q) >= 0
-          || g.produits.some(function (p) { return String(p.nom || '').toLowerCase().indexOf(q) >= 0; });
+      return rechCorrespond(q, g.labo || '')
+          || g.produits.some(function (p) { return rechCorrespond(q, p.nom || ''); });
     });
     if (!l.length) {
       z.innerHTML = '<div class="co-vide">Rien ne correspond à cette recherche.</div>';

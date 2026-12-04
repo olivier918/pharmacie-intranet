@@ -476,7 +476,7 @@
       // Sans date exploitable, on ne peut pas dire si c'est dans les sept jours :
       // la fiche reste visible ici plutot que de disparaitre sans bruit.
       .filter(it => !rnCleJour(it) || rnDayDiff(rnCleJour(it)) <= 7)
-      .filter(it => !q || (it.nom + ' ' + it.prenom).toLowerCase().includes(q));
+      .filter(it => !q || rechCorrespond(q, it.nom ,  it.prenom));
     const forfaits = rnPerfadom(q);
     const visible = rnTrier(ordos.concat(forfaits));
     document.getElementById('rn-count').textContent = [
@@ -572,7 +572,7 @@
     if (typeof window.pfDues !== 'function') return [];
     try {
       return window.pfDues(7)
-        .filter(d => !q || ((d.nom || '') + ' ' + (d.prenom || '')).toLowerCase().includes(q))
+        .filter(d => !q || rechCorrespond(q, (d.nom || '') ,  (d.prenom || '')))
         .map(d => ({ pf: true, id: 'pf:' + d.ficheId + ':' + d.echeance.no,
                      ficheId: d.ficheId, no: d.echeance.no, date: d.date,
                      nom: d.nom || '', prenom: d.prenom || '', ech: d.echeance, retard: d.retard }));
@@ -615,7 +615,7 @@
   function rnRenderAll() {
     const q = (document.getElementById('rn-search').value || '').trim().toLowerCase();
     const all = rnTrier(rnList()
-      .filter(it => !q || (it.nom + ' ' + it.prenom).toLowerCase().includes(q)));
+      .filter(it => !q || rechCorrespond(q, it.nom ,  it.prenom)));
     document.getElementById('rn-count').textContent = all.length ? all.length + ' renouvellement' + (all.length > 1 ? 's' : '') + ' programmé' + (all.length > 1 ? 's' : '') : '';
     const wrap = document.getElementById('rn-listwrap');
     if (!all.length) { wrap.innerHTML = '<div class="rn-empty">Aucun renouvellement programmé.</div>'; return; }
@@ -641,7 +641,7 @@
   };
   function rnRenderArch() {
     const q = (document.getElementById('rn-search').value || '').trim().toLowerCase();
-    const a = rnArch().filter(x => !q || (x.nom + ' ' + x.prenom).toLowerCase().includes(q))
+    const a = rnArch().filter(x => !q || rechCorrespond(q, x.nom ,  x.prenom))
       .slice().sort(function (x, y) {
         const dx = String(x.prepDate || '').slice(0, 10), dy = String(y.prepDate || '').slice(0, 10);
         if (dx !== dy) return dx < dy ? 1 : -1;            // la plus récente d'abord
@@ -728,10 +728,10 @@
   window.rnCherchePatient = function () {
     const q = (document.getElementById('rn-cherche').value || '').trim().toLowerCase();
     const drop = document.getElementById('rn-drop');
-    if (q.length < 1) { drop.style.display = 'none'; return; }
+    if (q.length < 2) { drop.style.display = 'none'; return; }
     const src = (typeof patients !== 'undefined' && Array.isArray(patients)) ? patients : [];
     rnResCherche = src.filter(function (p) {
-      return ((p.nom || '') + ' ' + (p.prenom || '')).toLowerCase().indexOf(q) >= 0;
+      return rechCorrespond(q, (p.nom || '') ,  (p.prenom || ''));
     }).slice(0, 6);
     drop.style.display = 'block';
     if (!rnResCherche.length) {
@@ -784,7 +784,7 @@
     const g = i => document.getElementById(i);
     const ponctuel = rnTypeVal() === 'ponctuel';
     const manque = [
-      ['rn-nom', 'le nom'], ['rn-prenom', 'le prénom'], ['rn-dob', 'la date de naissance'],
+      ['rn-nom', 'le nom'], ['rn-prenom', 'le prénom'],
       ['rn-lib', ponctuel ? 'ce qu’il faut faire' : 'ce qu’il faut renouveler'], ['rn-date', 'la date']
     ].find(function (c) { return !String(g(c[0]).value || '').trim(); });
     if (manque) {
@@ -793,8 +793,13 @@
         setTimeout(function () { el.style.borderColor = ''; }, 2500); }
       return;
     }
+    // La règle commune (dobExigee) : exigée à la création, jamais bloquante
+    // sur une fiche existante, et une date illisible est SIGNALÉE — `dobIso(…)||''`
+    // la faisait disparaître et créait le dossier sans date.
+    const dobOk = (typeof dobExigee === 'function') ? dobExigee('rn-dob', !!rnEditId) : g('rn-dob').value;
+    if (dobOk === null) return;
     const obj = {
-      civilite: g('rn-civ').value, nom: g('rn-nom').value.trim().toUpperCase(), prenom: g('rn-prenom').value.trim(), dob: (typeof dobIso==='function' ? (dobIso(g('rn-dob').value)||'') : g('rn-dob').value),
+      civilite: g('rn-civ').value, nom: g('rn-nom').value.trim().toUpperCase(), prenom: g('rn-prenom').value.trim(), dob: dobOk,
       tel: g('rn-tel').value.trim(), mail: g('rn-mail').value.trim(), adresse: g('rn-adresse').value.trim(),
       lib: g('rn-lib').value.trim(), date: g('rn-date').value,
       cycle: ponctuel ? 0 : parseInt(g('rn-cycle').value || '28', 10),
@@ -1200,7 +1205,7 @@
     const q = (document.getElementById('rn-search').value || '').trim().toLowerCase();
     const l = rnTrier(rnList()
       .filter(it => it.pause)
-      .filter(it => !q || (it.nom + ' ' + it.prenom).toLowerCase().includes(q)));
+      .filter(it => !q || rechCorrespond(q, it.nom ,  it.prenom)));
     document.getElementById('rn-count').textContent = l.length
       ? l.length + ' ordonnance' + (l.length > 1 ? 's' : '') + ' à vérifier' : '';
     const wrap = document.getElementById('rn-listwrap');

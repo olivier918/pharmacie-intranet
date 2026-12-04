@@ -67,7 +67,9 @@ t('la resynchronisation remplace les crédits par la copie du serveur',
   /if\(d\.credits\)credits=d\.credits;/.test(ix));
 t('... toutes les huit secondes', /setInterval\(async\(\)=>\{[\s\S]{0,200}\/api\/data/.test(ix));
 t('... sauf si un envoi est en attente — c’est la seule protection',
-  /!_savePending\)\{/.test(ix));
+  /!_savePending && !_syncEnVol\)\{/.test(ix));
+t('... ET DE NOUVEAU APRÈS LE TÉLÉCHARGEMENT — une saisie faite pendant la lecture gagne',
+  /const d=await r\.json\(\);[\s\S]{0,120}_loadedOK=true; _dejaCharge=true;[\s\S]{0,700}if\(_savePending\) return;/.test(ix));
 t('schedSave est ce qui pose cette attente', /_savePending=true/.test(ix));
 
 // ── La suppression ──────────────────────────────────────────────────────────

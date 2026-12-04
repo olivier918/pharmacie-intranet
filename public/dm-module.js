@@ -347,7 +347,7 @@
       if (fMoi === 'mien' && d.auteur !== moi) return false;
       if (fMoi === 'soutenu' && !(Array.isArray(d.soutiens) && d.soutiens.indexOf(moi) >= 0)) return false;
       if (!q) return true;
-      return ((d.texte || '') + ' ' + (d.auteurNom || '') + ' ' + (d.module || '') + ' ' + (d.motif || '')).toLowerCase().includes(q);
+      return rechCorrespond(q, (d.texte || '') ,  (d.auteurNom || '') ,  (d.module || '') ,  (d.motif || ''));
     });
     // Tri par score décroissant (soutiens + gêne + avance de fraîcheur), puis
     // le plus ancien : à score égal, une demande déposée il y a trois semaines

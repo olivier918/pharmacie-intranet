@@ -141,7 +141,9 @@
   // ── session : même clé que l'intranet, donc un onglet ouvert depuis l'intranet
   //    hérite de la session du jour et n'a pas à se reconnecter ──
   const SESSION_KEY = 'pharma_admin_day';
-  function today() { return new Date().toISOString().split('T')[0]; }
+  // Jour LOCAL, comme todayStr() de l'intranet : la clé de session est partagée.
+  function today() { const d = new Date(), p = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
   window.plSessionValide = function () { try { return sessionStorage.getItem(SESSION_KEY) === today(); } catch (e) { return false; } };
   window.plSessionOuvrir = function () { try { sessionStorage.setItem(SESSION_KEY, today()); } catch (e) { } };
   window.plSessionFermer = function () { try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { } };

@@ -501,7 +501,7 @@
       cand.push({ type: 'renouvellement', ref: r.id, qui: ((r.nom || '') + ' ' + (r.prenom || '')).trim(),
                   quoi: 'Renouvellement' });
     });
-    const l = cand.filter(function (c) { return !q || c.qui.toLowerCase().indexOf(q) >= 0; }).slice(0, 40);
+    const l = cand.filter(function (c) { return !q || rechCorrespond(q, c.qui); }).slice(0, 40);
     const el = document.getElementById('od-r-liste');
     el.innerHTML = l.length
       ? l.map(function (c, i) {
@@ -751,8 +751,7 @@
     });
     const l = cand.filter(function (c) {
       if (!c.tel) return false;                       // sans mobile, rien à envoyer
-      const qui = (c.nom + ' ' + c.prenom).toLowerCase();
-      return q.length >= 2 && qui.indexOf(q) >= 0;
+      return q.length >= 2 && rechCorrespond(q, c.nom, c.prenom, c.tel);
     }).slice(0, 40);
     odDemCand = l;                                    // un gestionnaire ne reçoit qu'un indice
     const el = document.getElementById('od-d-liste');
@@ -852,7 +851,7 @@
     // « avoir la bonne fiche ».
     const p = upsertPatient({ nom: nom, prenom: prenom, tel: lu('od-n-tel'), dob: dob });
     if (!p || p.id == null) { dire('Création impossible.'); return; }
-    if (typeof logAction === 'function') logAction('Fiche patient créée depuis une demande', nom + ' ' + prenom);
+    if (typeof logAction === 'function') logAction('Fiche patient créée depuis une demande', '');   // le journal dit le geste, jamais pour qui
     // Une création est une action délibérée et rare : elle part tout de suite,
     // sans attendre le regroupement de 600 ms (piège n°6).
     try { if (typeof saveNow === 'function') saveNow(); } catch (e) {}
@@ -1673,6 +1672,10 @@
     +     '<div class="od-d-lbl">Ce qu’on demande</div>'
     +     '<div class="od-seg" id="od-d-motifs"></div>'
     +     '<div class="od-d-lbl" style="margin-top:16px">À qui</div>'
+    // Le champ et sa liste dans un même bloc qui ne contient qu'eux : c'est la
+    // condition du clavier (kb-module). Sans lui, les champs masqués de la
+    // création de fiche, voisins, faisaient refuser la liste aux flèches.
+    +     '<div class="od-d-zone">'
     +     '<div class="od-d-ch">'
     +       '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"'
     +         ' stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/>'
@@ -1681,6 +1684,7 @@
     +         ' autocomplete="off" spellcheck="false">'
     +     '</div>'
     +     '<div class="od-r-liste kb-liste" id="od-d-liste"></div>'
+    +     '</div>'
     // LA CREATION VIT HORS DE LA LISTE, et c'est volontaire : `odRendDemander`
     // reconstruit `#od-d-liste` a chaque frappe dans la recherche. Un formulaire
     // place dedans perdrait ce qu'on vient d'y taper (piege n°9).

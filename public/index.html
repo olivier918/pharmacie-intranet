@@ -2996,6 +2996,21 @@ let _saveTimer=null;
 let _loadedOK=false;    // passe à true UNIQUEMENT après lecture réussie de l'état serveur (anti-écrasement)
 let _suppressSave=false; // true pendant un rafraîchissement : on ne ré-écrit pas ce qu'on vient de lire
 let _savePending=false;  // true tant qu'une modif locale n'est pas persistée : la synchro ne doit pas l'écraser
+// UNE COUPURE N'EST PAS UN « JAMAIS CHARGÉ ». `_loadedOK` retombe à faux au
+// moindre incident (redéploiement, micro-coupure) ; s'en servir pour refuser
+// d'enregistrer jetait chaque saisie faite pendant ces quelques secondes, puis
+// la synchro de retour les effaçait de l'écran. Le refus ne vaut que tant que
+// le poste n'a JAMAIS lu l'état du serveur — c'est lui qui protège la base d'un
+// écrasement par des collections vides. Après, on enregistre et on réessaie.
+let _dejaCharge=false;
+let _syncEnVol=false;    // une seule lecture à la fois : une réponse ancienne n'en écrase pas une récente
+// Aucun fetch sans délai : une requête suspendue gardait `_savePending` vrai
+// indéfiniment — plus de synchro, plus de bandeau, un poste figé sans un mot.
+function fetchDelai(url, opts, ms){
+  if(typeof AbortController==='undefined') return fetch(url, opts);
+  const c=new AbortController(); const t=setTimeout(function(){ c.abort(); }, ms||30000);
+  return fetch(url, Object.assign({}, opts||{}, {signal:c.signal})).finally(function(){ clearTimeout(t); });
+}
 let tombstones=[];       // sync : suppressions horodatées (tombstones), toutes collections à id
 // Les modeles livres avec l'application COMPLETENT la liste enregistree, ils ne
 // la remplacent pas. Sans cela, un nouveau modele d'origine n'apparaissait
@@ -3127,7 +3142,7 @@ function schedSave(){
   // Sans cet avertissement, un poste dont la lecture serveur a echoue avalait
   // silencieusement chaque saisie : rien n'etait envoye, rien n'etait dit, et
   // le travail disparaissait a la synchro suivante.
-  if(!_loadedOK){ alerteSauvegarde('non enregistre — rechargez la page'); return; }
+  if(!_dejaCharge){ alerteSauvegarde('non enregistre — rechargez la page'); return; }
   _savePending=true; clearTimeout(_saveTimer);_saveTimer=setTimeout(saveAll,600);
 }
 // Creation ou changement d'etat : on n'attend pas les 600 ms du debounce. Ces
@@ -3135,7 +3150,7 @@ function schedSave(){
 // un rechargement les emporte.
 function saveNow(){
   if(_suppressSave) return;
-  if(!_loadedOK){ alerteSauvegarde('non enregistre — rechargez la page'); return; }
+  if(!_dejaCharge){ alerteSauvegarde('non enregistre — rechargez la page'); return; }
   _savePending=true; clearTimeout(_saveTimer); saveAll();
 }
 // fetch() ne lève PAS d'exception sur une réponse 401 ou 500 : sans vérifier
@@ -3148,7 +3163,7 @@ async function saveAll(){
   let ok=false, motif='';
   try{
     diffTombstones();   // repère les suppressions locales depuis la dernière lecture serveur
-    const r=await fetch('/api/data',{method:'POST',headers:{'Content-Type':'application/json'},
+    const r=await fetchDelai('/api/data',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({staffDB,patients,medecins,deliveries,threads,preps,prepTrame,prepExceptions,prepRotation,bpmList,locations,locTypes:locTypesDB,locProvenances:locProvDB,caisse,credits,labo,ADMIN,controles,controlesMail,retours,renouvellements,renouvArchives,perfadom,smsLog,smsTemplates,plParams,plPostes,plRotations,plContrats,plTrames,plExceptions,plDemandes,plReels,plNotifs,plClotures,journal,demandes,todoPerso,moments,agenda,liens,reunionThemes,reunions,depots,laboratoires,reactions,convos,messages,groupesMsg,litiges,facturesManq,smsProg,etiqFormats,etiqLibres,ruptures,cmdPasser,saModeles,saTaches,saIndics,ccControles,modulesParPoste,sonnetteRpi,tombstones,banque,bluestone:{nom:BLUESTONE.nom,mail:BLUESTONE.mail}})});
     if(r.ok){
       const j=await r.json().catch(function(){ return null; });
@@ -3156,7 +3171,7 @@ async function saveAll(){
       if(!ok) motif=(j&&j.error)||'enregistrement refusé par le serveur';
     } else if(r.status===401){ motif='session expirée — reconnectez-vous'; }
     else { motif='erreur serveur ('+r.status+')'; }
-  }catch(e){ motif='serveur injoignable'; }
+  }catch(e){ motif=(e&&e.name==='AbortError')?'le serveur ne répond pas':'serveur injoignable'; }
 
   if(ok){
     snapIds();          // envoi réussi : la nouvelle référence = l'état qu'on vient de persister
@@ -3189,11 +3204,12 @@ function alerteSauvegarde(motif){
 }
 async function loadAll(){
   try{
-    const res=await fetch('/api/data');
+    const res=await fetchDelai('/api/data',{},45000);
     if(!res.ok){ _loadedOK=false; console.warn('Chargement refusé:',res.status); return; }
     const data=await res.json();
     if(data && data.ok===false){ _loadedOK=false; console.warn('Chargement refusé:',data.error); return; }
     _loadedOK=true;   // serveur joignable et état lu : les sauvegardes sont désormais autorisées
+    _dejaCharge=true;
     if(!data)return;
     if(data.staffDB)staffDB=data.staffDB;
     if(data.patients)patients=data.patients;
@@ -3265,12 +3281,24 @@ async function loadAll(){
   }catch(e){console.warn('Chargement:',e.message);}
 }
 setInterval(async()=>{
-  if(document.getElementById('app').style.display!=='none' && !_savePending){
-    try{const r=await fetch('/api/data');
+  if(document.getElementById('app').style.display!=='none' && !_savePending && !_syncEnVol){
+    _syncEnVol=true;
+    try{const r=await fetchDelai('/api/data',{},25000);
       if(!r.ok){ _loadedOK=false; if(r.status===401) alerteSauvegarde('session expirée — reconnectez-vous'); return; }
       const d=await r.json();
       if(d && d.ok===false){ _loadedOK=false; return; }
-      _loadedOK=true;
+      _loadedOK=true; _dejaCharge=true;
+      // LA SAISIE FAITE PENDANT LE TÉLÉCHARGEMENT GAGNE. Le blob pèse ~11 Mo :
+      // sa lecture prend une à plusieurs secondes, et `_savePending` n'était
+      // vérifié qu'AVANT. Une fiche modifiée pendant ce temps était remplacée
+      // par la copie du serveur, puis cette copie était renvoyée : la
+      // modification disparaissait sans un message (piège n°5, dans la boucle
+      // elle-même). On abandonne cette lecture ; la suivante, après
+      // l'enregistrement, apportera le reste.
+      if(_savePending) return;
+      // Le serveur répond de nouveau et rien n'attend : le bandeau d'une
+      // coupure passée n'a plus lieu d'être.
+      alerteSauvegarde(null);
       if(d){
         if(d.deliveries)deliveries=d.deliveries;
         if(d.tombstones)tombstones=d.tombstones;
@@ -3346,6 +3374,7 @@ setInterval(async()=>{
         _suppressSave=true; try{ renderAll(); if(typeof rnRender==='function'){try{rnRender();}catch(_e){}} if(typeof plRender==='function'){try{plRender();}catch(_e){}} } finally { _suppressSave=false; }
       }
     }catch(e){ _loadedOK=false; }
+    finally{ _syncEnVol=false; }
   }
 },8000);
 
@@ -3575,6 +3604,47 @@ let currentUser=null, delivView='jour', currentThread=null, bpmFilter=null, reno
 // reçoit qu'un identifiant ou un indice**, jamais une chaîne saisie par
 // quelqu'un. Voir les autocomplétions patient plus bas.
 function hEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// UN CHAMP DE RECHERCHE DANS UNE ZONE REDESSINÉE (piège n°9). Quand le champ
+// fait partie du morceau reconstruit — et qu'il le reconstruit lui-même à
+// chaque frappe —, chaque lettre détruisait le champ où l'on tapait : le
+// curseur partait, seule la première lettre passait. On redessine, puis on
+// rend au champ EXACTEMENT ce qu'il avait : texte brut (espaces et
+// majuscules compris), curseur, et la main.
+function garderSaisie(id, redessiner){
+  const a=document.activeElement;
+  const g=(a&&a.id===id)?{v:a.value,s:a.selectionStart,e:a.selectionEnd}:null;
+  redessiner();
+  if(!g) return;
+  const n=document.getElementById(id); if(!n) return;
+  n.value=g.v; n.focus();
+  try{ n.setSelectionRange(g.s,g.e); }catch(e){}
+}
+window.garderSaisie=garderSaisie;
+// ── UNE SEULE FAÇON DE CHERCHER ─────────────────────────────────────────────
+// Vingt-cinq recherches comparaient `(nom+' '+prenom).toLowerCase()` à la
+// saisie : « Helene » ne trouvait pas « Hélène », « Jean Martin » ne trouvait
+// pas MARTIN Jean, « 06 12 » ne trouvait pas « 0612… », et un prénom absent
+// devenait le texte « undefined » — que la recherche « und » trouvait.
+// La saisie est découpée en mots, chacun doit figurer quelque part, dans
+// n'importe quel ordre ; accents, casse et ponctuation ne comptent pas. À
+// partir de quatre chiffres, on compare aussi les chiffres seuls (téléphone).
+//
+// Cela ne sert qu'à PROPOSER. Rattacher un enregistrement à un patient reste
+// l'affaire de ptRattacher et de ses quatre verdicts.
+function rechPlat(s){
+  return String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'')
+    .toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+}
+function rechCorrespond(q){
+  const mots=rechPlat(q).split(' ').filter(Boolean);
+  if(!mots.length) return true;
+  const champs=Array.prototype.slice.call(arguments,1).map(function(v){ return v==null?'':String(v); });
+  const h=' '+rechPlat(champs.join(' '))+' ';
+  if(mots.every(function(m){ return h.indexOf(m)>=0; })) return true;
+  const chif=String(q).replace(/\D/g,'');
+  return chif.length>=4 && champs.join(' ').replace(/\D/g,'').indexOf(chif)>=0;
+}
+window.rechPlat=rechPlat; window.rechCorrespond=rechCorrespond;
 window.hEsc=hEsc;
 
 // Résultats des autocomplétions patient, gardés en mémoire pour que le
@@ -3657,7 +3727,7 @@ let selId='', pinStr='';
 
 const SESSION_KEY='pharma_admin_day';
 
-function todayStr(){ return new Date().toISOString().split('T')[0]; }
+function todayStr(){ return isoLocal(new Date()); }
 
 function isAdminSessionValid(){
   try { return sessionStorage.getItem(SESSION_KEY)===todayStr(); } catch(e){ return false; }
@@ -3672,7 +3742,7 @@ function clearAdminSession(){
 // On page load — decide which screen to show
 window.addEventListener('DOMContentLoaded', async ()=>{
   await loadAll();
-  document.getElementById('dv-date').value = new Date().toISOString().split('T')[0];
+  document.getElementById('dv-date').value = isoLocal(new Date());
   if(isAdminSessionValid()){
     // Admin already logged today — go straight to PIN
     document.getElementById('login-screen').style.display='none';
@@ -4510,7 +4580,7 @@ function renderD(){
   // Base data for the selected period (day or week) — no status/lieu filter
   let periodData=[...deliveries];
   if(q) periodData=periodData.filter(d=>
-    ((d.nom||'')+' '+(d.prenom||'')+' '+(d.adresse||'')+' '+(d.tel||'')).toLowerCase().includes(q));
+    rechCorrespond(q, (d.nom||''), (d.prenom||''), (d.adresse||''), (d.tel||'')));
   else if(delivView==='jour') periodData=periodData.filter(d=>d.date===date);
   else if(!q){
     const dt=new Date(date);
@@ -5175,7 +5245,7 @@ function pSearch(){
   const q=document.getElementById('ps-q').value.toLowerCase();
   const el=document.getElementById('ps-sugg');
   if(q.length<2){el.style.display='none';return}
-  const m=patients.filter(p=>(p.nom+' '+p.prenom).toLowerCase().includes(q)).slice(0,5);
+  const m=patients.filter(p=>rechCorrespond(q, p.nom, p.prenom)).slice(0,5);
   if(!m.length){el.style.display='none';return}
   el.style.display='block';
   psResPatients=m;
@@ -5318,8 +5388,7 @@ function renderThreads(){
   const el=document.getElementById('thread-sb');
   let f=threads.filter(t=>{
     if(!showArchives && t.status==='closed') return false;
-    const searchStr=(t.subj+' '+(t.patient?t.patient.nom+' '+t.patient.prenom:'')).toLowerCase();
-    return searchStr.includes(q);
+    return rechCorrespond(q, t.subj, t.patient&&t.patient.nom, t.patient&&t.patient.prenom);
   });
   // Le dossier ouvert n'est plus dans la liste (il vient d'etre clos, ou la
   // recherche l'exclut) : le volet de droite doit suivre, sinon il continue
@@ -5636,7 +5705,7 @@ function savePrep(){
   const p={id:Date.now(),nom,prenom,dob,tel,med,prep,type,
     operateur:currentUser?`${currentUser.prenom} ${currentUser.nom}`:'Opérateur',
     by:currentUser?.id||null,
-    date:now.toISOString().split('T')[0],
+    date:isoLocal(now),
     heure:now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),
     status:PREP_TYPES[type].devis?'attente devis':'en cours',
     updatedAt:Date.now()};
@@ -5682,7 +5751,7 @@ function renderPreps(){
   const q=(document.getElementById('prep-q')?.value||'').toLowerCase();
   let f=prepTries(preps.filter(p=>{
     if(!showPrepArchives&&prepArchivee(p))return false;
-    return (p.nom+' '+p.prenom+' '+(p.prep||'')).toLowerCase().includes(q);
+    return rechCorrespond(q, p.nom, p.prenom, (p.prep||''));
   }));
   const el=document.getElementById('prep-table'); if(!el) return;
   if(!f.length){el.innerHTML=`<div style="text-align:center;color:var(--gray-500);padding:1.5rem;font-size:.86rem">${showPrepArchives?'Aucune demande archivée':'Aucune demande en cours'}</div>`;return;}
@@ -5728,7 +5797,7 @@ function prepCard(p){
     <div class="dc-left">
       <div class="dc-row1">
         <span class="dc-name">${p.nom} ${p.prenom}</span>
-        <span class="dc-lieu">${p.dob?'🎂 '+p.dob:''}${prepTel(p)?' · '+ico('telephone')+' '+prepTel(p):''}${p.med?' · '+ico('medecin')+' '+p.med:''}</span>
+        <span class="dc-lieu">${dobFr(p.dob)?'🎂 '+dobFr(p.dob):''}${prepTel(p)?' · '+ico('telephone')+' '+prepTel(p):''}${p.med?' · '+ico('medecin')+' '+p.med:''}</span>
         <span class="badge" style="${T.col};padding:3px 10px;border-radius:6px;font-size:.7rem;font-weight:700">${T.lbl}</span>
         <span class="badge" style="background:var(--gray-100);color:var(--gray-600);padding:3px 9px;border-radius:6px;font-size:.7rem;font-weight:600" title="Date de saisie de la demande">${ico('calendrier')} ${fmt(p.date)||p.date||'—'}${p.heure?' · '+p.heure:''}</span>
         ${attente}
@@ -5760,7 +5829,7 @@ function askPrepStep(id, target){
     :`Confirmer « ${st.lbl} » pour ${p.nom} ${p.prenom} ?`;
   pendingAction=()=>{
     p.status=nouveau; p.updatedAt=Date.now();
-    if(!recul){ p[st.key]=new Date().toISOString().split('T')[0]; p[st.key+'By']=currentUser?.id||null; }
+    if(!recul){ p[st.key]=isoLocal(new Date()); p[st.key+'By']=currentUser?.id||null; }
     else { steps.slice(target+1).forEach(function(s){ delete p[s.key]; delete p[s.key+'By']; }); }
     saveNow();
     closeModal('confirm-modal'); renderPreps();
@@ -5824,7 +5893,7 @@ function renderBpm(){
     <div class="bpill ${p.cls}${bpmFilter===p.k?' selected':''}" onclick="filterBpm('${p.k}')">
       <div style="font-size:1.4rem;font-weight:800">${cnt[p.k]||0}</div>${p.label}
     </div>`).join('');
-  let f=bpmList.filter(p=>(p.nom+' '+p.prenom).toLowerCase().includes(q));
+  let f=bpmList.filter(p=>rechCorrespond(q, p.nom, p.prenom));
   if(bpmFilter)f=f.filter(p=>p.status===bpmFilter);
   const labMap={eligible:'Éligible',included:'Inclus',pending:'En attente',declined:'Refus',closed:'Clos'};
   const clsMap={eligible:'bd-tag',included:'bp-tag',pending:'bw-tag',declined:'badge',closed:'badge'};
@@ -5832,7 +5901,7 @@ function renderBpm(){
     <thead><tr><th>Patient</th><th>DDN</th><th>Médecin</th><th>Méd.</th><th>Statut</th><th>Notes</th><th></th></tr></thead>
     <tbody>${f.map(p=>`<tr>
       <td><strong>${p.nom}</strong> ${p.prenom}</td>
-      <td style="white-space:nowrap">${p.dob}</td>
+      <td style="white-space:nowrap">${hEsc(dobFr(p.dob)||(p.dob&&p.dob!=="—"?p.dob:"—"))}</td>
       <td>${p.med}</td>
       <td style="text-align:center;font-weight:600">${p.nb}</td>
       <td><span class="badge ${clsMap[p.status]||''}" style="${p.status==='declined'?'background:var(--red-pale);color:var(--red)':p.status==='closed'?'background:var(--gray-100);color:var(--gray-700)':''}">${labMap[p.status]||p.status}</span></td>
@@ -5850,7 +5919,7 @@ function newBpm(){
   const med=prompt('Médecin référent :')||'—';
   const nb=parseInt(prompt('Nombre de médicaments :')||'0')||0;
   const notes=prompt('Notes :')||'';
-  const bpmNouveau={id:Date.now(),nom:nom.toUpperCase(),prenom,dob:'—',med,nb,status:'eligible',notes};
+  const bpmNouveau={id:Date.now(),nom:nom.toUpperCase(),prenom,dob:'',med,nb,status:'eligible',notes};
   bpmList.push(bpmNouveau);
   tracer('creation','bpm',bpmNouveau.id,'Patient inclus dans le suivi BPM');
   // Upsert patient
@@ -6101,15 +6170,29 @@ function upsertPatient(p){
       // Sans date, on ne tranche pas entre homonymes : on ne complète que
       // s'il n'y a qu'une seule fiche possible.
       ex=(memeNom.length===1)?memeNom[0]:null;
+      // Plusieurs homonymes et pas de date : on crée une fiche à part plutôt
+      // que de choisir au hasard — UNE SEULE FOIS. Son identifiant, sans date,
+      // est toujours le même : la recréer à chaque appel (module SMS, bilans…)
+      // empilait des fiches portant le même identifiant, que la fusion du
+      // serveur écrasait ensuite l'une par l'autre en silence.
+      if(!ex && memeNom.length>1 && patients.some(x=>x&&x.id==='pt:'+clef)) return null;
     }
   }
 
   if(ex){
     // On complète, on n'écrase jamais avec du vide.
-    if(p.dob&&!ex.dob)ex.dob=p.dob;
+    // La date entre sous sa forme ISO (celle qui se trie). « — », posé par
+    // d'anciens écrans, n'est pas une date : on le complète comme un vide.
+    if(dNeuf&&!((typeof ptNaiss==='function')?ptNaiss(ex.dob):ex.dob))ex.dob=dNeuf;
     if(p.adresse)ex.adresse=p.adresse;
     if(p.commune)ex.commune=p.commune;
-    if(p.tel)ex.tel=p.tel;
+    // UN FIXE N'ÉCRASE PAS UN MOBILE. Un numéro de domicile tapé dans une
+    // livraison remplaçait le portable de la fiche, et les SMS (relances,
+    // rappels, demandes de document) ne trouvaient plus personne.
+    if(p.tel){
+      const mob=(typeof smsMsisdn==='function');
+      if(!(mob && smsMsisdn(ex.tel) && !smsMsisdn(p.tel))) ex.tel=p.tel;
+    }
     if(p.mail)ex.mail=p.mail;
     ex.updatedAt=Date.now();
     return ex;
@@ -6118,7 +6201,7 @@ function upsertPatient(p){
   // elle existe : deux homonymes de dates différentes ne peuvent plus se
   // retrouver avec le même identifiant.
   const neuf={id:'pt:'+clef+(dNeuf?'#'+dNeuf:''),nom:p.nom||'',prenom:p.prenom||'',
-    dob:p.dob||'',adresse:p.adresse||'',commune:p.commune||'',tel:p.tel||'',mail:p.mail||'',
+    dob:dNeuf||'',adresse:p.adresse||'',commune:p.commune||'',tel:p.tel||'',mail:p.mail||'',
     updatedAt:Date.now()};
   patients.push(neuf);
   return neuf;
@@ -6196,7 +6279,7 @@ function _renderPatientsTableau(){
   // On garde l'index réel dans `patients` : sans cela, modifier ou supprimer depuis une
   // liste filtrée ou triée agirait sur la mauvaise fiche.
   const f=patients.map((p,idx)=>({p,idx}))
-    .filter(o=>(o.p.nom+' '+o.p.prenom).toLowerCase().includes(q))
+    .filter(o=>rechCorrespond(q, o.p.nom, o.p.prenom))
     .sort((x,y)=>boSortCmp(x.p,y.p,patSort.k,patSort.d));
   document.getElementById('pat-table').innerHTML=`<table>
     <thead><tr>${boSortHead(PAT_COLS,patSort,'sortPatients')}</tr></thead>
@@ -6216,12 +6299,15 @@ function deletePatient(i){if(confirm('Supprimer ce patient ?')){patients.splice(
 // Ferme tous les menus de suggestion. Sans cela, la liste des patients connus
 // reste ouverte au-dessus des champs suivants et l'on croit devoir choisir
 // quelqu'un alors qu'on saisit un NOUVEAU patient.
+// Une seule règle de fermeture pour toutes les listes de suggestions : un clic
+// ailleurs, ou Échap. Le clic DANS le champ qui l'alimente ne la ferme pas —
+// on y revient pour corriger une lettre, la liste doit rester.
 function acFermerTout(){
-  document.querySelectorAll('.ac-drop,.rn-drop').forEach(function(d){ d.style.display='none'; });
+  document.querySelectorAll('.ac-drop,.rn-drop,#ps-sugg').forEach(function(d){ d.style.display='none'; });
 }
 document.addEventListener('click', function(e){
-  if(e.target.closest && (e.target.closest('.ac-drop') || e.target.closest('.rn-drop'))) return;
-  if(e.target.tagName==='INPUT' && (e.target.getAttribute('oninput')||'').indexOf('acPatient')>=0) return;
+  if(e.target.closest && (e.target.closest('.ac-drop') || e.target.closest('.rn-drop') || e.target.closest('#ps-sugg'))) return;
+  if(e.target.tagName==='INPUT' && /acPatient|acMedecin|pSearch/.test(e.target.getAttribute('oninput')||'')) return;
   acFermerTout();
 }, true);
 document.addEventListener('keydown', function(e){ if(e.key==='Escape') acFermerTout(); });
@@ -6230,8 +6316,10 @@ function acPatient(nomId, prenomId, dobId, dropId, telId, mailId, adresseId, com
   const brut=document.getElementById(nomId).value.trim();
   const q=brut.toLowerCase();
   const drop=document.getElementById(dropId);
-  if(q.length<1){drop.style.display='none';return}
-  const m=patients.filter(p=>(p.nom+' '+p.prenom).toLowerCase().includes(q)).slice(0,6);
+  // Deux lettres, comme partout : à une seule, les six propositions sont
+  // n'importe lesquelles.
+  if(q.length<2){drop.style.display='none';return}
+  const m=patients.filter(p=>rechCorrespond(q, p.nom, p.prenom)).slice(0,6);
   if(!m.length){drop.style.display='none';return}
   drop.style.display='block';
   // Une sortie explicite en bas de liste : « ce patient n'est pas dans la liste ».
@@ -6278,8 +6366,8 @@ function fillPatient(i){
 function acMedecin(inputId, dropId){
   const q=document.getElementById(inputId).value.toLowerCase();
   const drop=document.getElementById(dropId);
-  if(q.length<1){drop.style.display='none';return}
-  const m=medecins.filter(x=>(x.nom+' '+x.prenom+' '+(x.spec||'')).toLowerCase().includes(q)).slice(0,6);
+  if(q.length<2){drop.style.display='none';return}
+  const m=medecins.filter(x=>rechCorrespond(q, x.nom, x.prenom, (x.spec||''), (x.alias||[]).join(' '))).slice(0,6);
   if(!m.length){drop.style.display='none';return}
   drop.style.display='block';
   acResMedecins=m;
@@ -6299,10 +6387,6 @@ function fillMedecin(i){
   const d=document.getElementById(c.dropId); if(d) d.style.display='none';
 }
 
-// Close autocomplete on outside click
-document.addEventListener('click', e=>{
-  document.querySelectorAll('.ac-drop').forEach(d=>d.style.display='none');
-});
 
 // ═══════════ SCAN PREVIEW ═══════════
 function previewScan(inputId, previewDivId, nameId){
@@ -7662,8 +7746,10 @@ function lcFinCalculee(){
   const l=locEditId?locations.find(x=>x.id===locEditId):null;
   const extra=(l&&l.renewals||[]).reduce(function(s,r){ return s+(r.duree||0); },0);
   if(!deb||!(dur+extra)) return '';
-  const d=new Date(deb); d.setDate(d.getDate()+(dur+extra)*7);
-  return d.toISOString().split('T')[0];
+  // Midi LOCAL, puis lecture locale : `new Date('AAAA-MM-JJ')` est minuit UTC,
+  // et au passage à l'heure d'été la fin d'une location tombait la veille.
+  const d=new Date(deb+'T12:00'); d.setDate(d.getDate()+(dur+extra)*7);
+  return isoLocal(d);
 }
 function lcMajFin(){
   const calc=lcFinCalculee();
@@ -7693,9 +7779,9 @@ function locFinISO(l){
   if(l.dateFinManuelle) return l.dateFinManuelle;
   const total=locTotalDuree(l);
   if(!l.dateDebut||!total) return null;
-  const d=new Date(l.dateDebut);
+  const d=new Date(String(l.dateDebut).slice(0,10)+'T12:00');   // voir lcFinCalculee
   d.setDate(d.getDate()+total*7);
-  return d.toISOString().split('T')[0];
+  return isoLocal(d);
 }
 function locDateFin(l){
   const f=locFinISO(l);
@@ -7767,7 +7853,7 @@ let retourEditId=null;
 function openRetour(id){
   const l=locations.find(x=>x.id===id); if(!l) return;
   retourEditId=id;
-  document.getElementById('ret-date').value=new Date().toISOString().split('T')[0];
+  document.getElementById('ret-date').value=isoLocal(new Date());
   document.getElementById('ret-etat').value='bon';
   document.getElementById('ret-notes').value='';
   document.getElementById('ret-complet-oui').checked=true;
@@ -7907,7 +7993,7 @@ function openRenouvellement(id){
   const l=locations.find(x=>x.id===id); if(!l) return;
   tracer('consultation','renouvellement',id,'Fiche de renouvellement ouverte');
   renouvEditId=id;
-  document.getElementById('rn-date-presc').value=new Date().toISOString().split('T')[0];
+  document.getElementById('rn-date-presc').value=isoLocal(new Date());
   document.getElementById('rn-duree').value='';
   document.getElementById('rn-scan').value='';
   document.getElementById('rn-scan-name').textContent='Aucun fichier';
@@ -7949,7 +8035,7 @@ function saveRenouvellement(){
       scanType:scanFile?scanFile.type:null,
       scanData:scanData||null,
       addedBy:currentUser?.id||null,
-      addedAt:new Date().toISOString().split('T')[0]
+      addedAt:isoLocal(new Date())
     });
     closeModal('renouv-modal');
     renderLocs();
@@ -8115,7 +8201,7 @@ function confirmRenouvMail(){
   renouvMailLog.push({
     id: Date.now(),
     prescripteur: currentRenouvMail.prescripteur,
-    date: now.toISOString().split('T')[0],
+    date: isoLocal(now),
     time: now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),
     by: currentUser?.id || '?',
     locationIds: currentRenouvMail.locationIds,
@@ -8323,7 +8409,7 @@ function renderLocs(){
   else f=f.filter(l=>locStatusSel.has(l.status));   // filtre par cases à cocher
   if(locTypeFiltreActif()) f=f.filter(l=>locTypeSel.has(l.type)||!LOC_TYPES[l.type]);
   if(mf)f=f.filter(l=>l.prescripteur===mf);
-  if(q)f=f.filter(l=>(l.nom+' '+l.prenom+' '+(l.prescripteur||'')+' '+locTypeLabel(l.type)+' '+(l.num||'')+' '+locProvLabel(l.provenance)).toLowerCase().includes(q));
+  if(q)f=f.filter(l=>rechCorrespond(q, l.nom, l.prenom, (l.prescripteur||''), locTypeLabel(l.type), (l.num||''), locProvLabel(l.provenance)));
   f.sort(locCompare);
 
   document.getElementById('loc-table').innerHTML=`<table>
@@ -8845,7 +8931,7 @@ function locAddComment(l, txt, auto){
   l.comments=l.comments||[];
   const now=new Date();
   l.comments.push({
-    date:now.toISOString().split('T')[0],
+    date:isoLocal(now),
     time:now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),
     by:currentUser?.id||null,
     txt:String(txt).trim(),
@@ -9181,8 +9267,7 @@ function credSaisieTxt(c){
   return ' · saisi le '+new Date(d+'T12:00').toLocaleDateString('fr-FR');
 }
 function credDobTxt(c){
-  const d=credDob(c);
-  return d? new Date(d+'T12:00').toLocaleDateString('fr-FR') : '';
+  return dobFr(credDob(c));   // les deux formes de date cohabitent
 }
 
 // ── Le point de depart du compte a rebours ────────────────────────────────
@@ -9301,7 +9386,7 @@ function renderCreds(){
   if(ef)  f=f.filter(c=>String(credEtape(c))===ef);
   if(opf) f=f.filter(c=>{ const r=credLastRelance(c); return r && String(r.by)===opf; });
   if(credPatientFilter) f=f.filter(c=>(c.nom+'|'+c.prenom)===credPatientFilter);
-  if(q)   f=f.filter(c=>(c.nom+' '+c.prenom+' '+(c.produits||'')+' '+(CRED_MOTIF_LBL[c.motif]||'')).toLowerCase().includes(q));
+  if(q)   f=f.filter(c=>rechCorrespond(q, c.nom, c.prenom, (c.produits||''), (CRED_MOTIF_LBL[c.motif]||'')));
 
   f.sort((a,b)=>{
     // « payé » remonte en tête : c'est la seule ligne qui attend un geste immédiat.
@@ -9420,7 +9505,7 @@ function toggleCredForm(){
     credEditId=null;
     document.getElementById('cred-form-title').textContent='Nouveau crédit';
     ['cr-nom','cr-prenom','cr-dob','cr-tel','cr-mail','cr-adresse','cr-commune','cr-produits','cr-notes'].forEach(i=>document.getElementById(i).value='');
-    document.getElementById('cr-date').value=new Date().toISOString().split('T')[0];
+    document.getElementById('cr-date').value=isoLocal(new Date());
     document.getElementById('cr-montant').value='';
     document.getElementById('cr-motif').value='comptoir';
     const r1=document.querySelector('input[name="cr-canal1"][value="sur place"]'); if(r1) r1.checked=true;
@@ -9469,7 +9554,7 @@ function saveCred(){
     mail:document.getElementById('cr-mail').value.trim(),
     adresse:document.getElementById('cr-adresse').value.trim(),
     commune:document.getElementById('cr-commune').value.trim(),
-    dateAvance:document.getElementById('cr-date').value||new Date().toISOString().split('T')[0],
+    dateAvance:document.getElementById('cr-date').value||isoLocal(new Date()),
     montant,
     produits:document.getElementById('cr-produits').value.trim(),
     motif,
@@ -9517,7 +9602,7 @@ function openCredRelanceModal(id){
   const sel=document.getElementById('crel-etape');
   sel.innerHTML=[1,2,3,4,5].map(k=>`<option value="${k}"${k<cur?' data-done="1"':''}>Étape ${k} — ${CRED_ETAPES[k].lbl}${k===cur?' (étape actuelle)':''}${k===next&&k!==cur?' (suggérée)':''}</option>`).join('');
   sel.value=String(next);
-  document.getElementById('crel-date').value=new Date().toISOString().split('T')[0];
+  document.getElementById('crel-date').value=isoLocal(new Date());
   document.getElementById('crel-notes').value='';
   const h=document.getElementById('crel-huissier'); if(h) h.value=c.huissierNom||'';
   const days=credDaysSinceContact(c);
@@ -9591,7 +9676,7 @@ function saveCredRelance(){
 function openCredSolder(id){
   const c=credits.find(x=>x.id===id); if(!c) return;
   currentPayCredId=id;
-  document.getElementById('cpay-date').value=new Date().toISOString().split('T')[0];
+  document.getElementById('cpay-date').value=isoLocal(new Date());
   document.getElementById('cpay-notes').value='';
   document.getElementById('cred-pay-info').innerHTML=
     `<strong>${c.nom} ${c.prenom}</strong><br>
@@ -9772,7 +9857,7 @@ function openCredMsgModal(id, etape, canal, date, notes){
   window._currentArchivedMsg=null;
   currentMsgEtape=etape||credNextEtape(c);
   currentMsgCanal=canal||CRED_ETAPES[currentMsgEtape].canal;
-  currentMsgDate=date||new Date().toISOString().split('T')[0];
+  currentMsgDate=date||isoLocal(new Date());
   currentMsgNotes=notes||'';
   document.getElementById('cred-msg-info').innerHTML=
     `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${credStepper(c)}<strong>${c.nom} ${c.prenom}</strong> · ${credAmountTxt(c)}</div>
@@ -9867,7 +9952,7 @@ async function sendCredRelanceMail(){
     const now=new Date();
     credEnsureRelances(c);
     c.relances.push({
-      date: currentMsgDate || now.toISOString().split('T')[0],
+      date: currentMsgDate || isoLocal(now),
       time: now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),
       type:'mail', tpl:'courrier', etape:e, subject, body, mailTo:c.mail,
       notes: currentMsgNotes || ('Relance \u00e9tape '+e+' \u2014 mail envoy\u00e9 depuis l\u2019intranet'),
@@ -9896,7 +9981,7 @@ function confirmCredMsg(){
   const now = new Date();
   credEnsureRelances(c);
   c.relances.push({
-    date: currentMsgDate || now.toISOString().split('T')[0],
+    date: currentMsgDate || isoLocal(now),
     time: now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),
     type: canal, tpl: canal==='sms'?'sms':'courrier', etape:e, subject, body, montant:(c.montant||0),
     notes: currentMsgNotes || `Relance étape ${e} — ${CRED_ETAPES[e].lbl} (${CRED_REL_LBL[canal]||canal})`,
@@ -10058,7 +10143,7 @@ function renderCredArchive(){
   let list=getAllArchivedMessages();
   if(nf) list=list.filter(m=>String(credRelEtape(m))===nf);
   if(tf) list=list.filter(m=>m.tpl===tf);
-  if(q) list=list.filter(m=>(m.patient+' '+(m.subject||'')+' '+(m.body||'')+' '+(m.notes||'')).toLowerCase().includes(q));
+  if(q) list=list.filter(m=>rechCorrespond(q, m.patient, (m.subject||''), (m.body||''), (m.notes||'')));
   const el=document.getElementById('carch-list');
   if(!list.length){
     el.innerHTML='<div style="text-align:center;color:var(--gray-500);padding:1.5rem;font-size:.85rem">Aucun message archivé pour ces critères.</div>';
@@ -10568,7 +10653,7 @@ function renderControles(){
   const list=document.getElementById('ctl-list'); if(!list)return;
   const q=(document.getElementById('ctl-q')?.value||'').trim().toLowerCase();
   let rows=controles.slice().sort((a,b)=>b.id-a.id);
-  if(q){ rows=rows.filter(c=>[c.patient,c.serie,c.num,c.marque,c.loc].some(v=>(v||'').toLowerCase().includes(q))); }
+  if(q){ rows=rows.filter(c=>rechCorrespond(q, c.patient,c.serie,c.num,c.marque,c.loc)); }
   const cnt=document.getElementById('ctl-count'); if(cnt)cnt.textContent=controles.length?controles.length+' contrôle(s)':'';
   if(!rows.length){ list.innerHTML='<div style="text-align:center;color:var(--gray-500);padding:1.6rem;font-size:.88rem">'+(controles.length?'Aucun contrôle ne correspond à la recherche.':'Aucun contrôle enregistré. Cliquez sur « Nouveau contrôle ».')+'</div>'; return; }
   list.innerHTML=rows.map(c=>{
@@ -10618,7 +10703,7 @@ function ctlPatientSearch(){
   const el=document.getElementById('ctl-psugg');
   if(ctlDraft)ctlDraft.patientRef=null; // saisie modifiée → on délie tant qu'on n'a pas resélectionné
   if(q.length<2){el.style.display='none';return;}
-  const m=patients.filter(p=>(p.nom+' '+p.prenom).toLowerCase().includes(q)).slice(0,6);
+  const m=patients.filter(p=>rechCorrespond(q, p.nom, p.prenom)).slice(0,6);
   if(!m.length){el.style.display='none';return;}
   ctlResPatients=m;
   el.style.display='block';
@@ -10732,7 +10817,7 @@ function validateControle(){
   const now=new Date();
   const rec={
     id:Date.now(), num:ctlNextNum(),
-    date:new Date().toISOString().split('T')[0], dateFr:now.toLocaleDateString('fr-FR'),
+    date:isoLocal(new Date()), dateFr:now.toLocaleDateString('fr-FR'),
     heure:now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),
     controleurId: currentUser?currentUser.id:'', controleur: currentUser?(currentUser.prenom+' '+currentUser.nom):'—',
     serie, patient,
@@ -10859,7 +10944,7 @@ function renderForms(){
   const host=document.getElementById('forms-list'); if(!host)return;
   const q=(document.getElementById('forms-q')?.value||'').trim().toLowerCase();
   let rows=bons.slice().sort((a,b)=>b.id-a.id);
-  if(q){ rows=rows.filter(b=>[b.num,(b.benef&&b.benef.nom),(b.benef&&b.benef.prenom),b.vaccin].some(v=>(v||'').toLowerCase().includes(q))); }
+  if(q){ rows=rows.filter(b=>rechCorrespond(q, b.num,(b.benef&&b.benef.nom),(b.benef&&b.benef.prenom),b.vaccin)); }
   const cnt=document.getElementById('forms-count'); if(cnt)cnt.textContent=bons.length?bons.length+' bon(s)':'';
   if(!rows.length){ host.innerHTML='<div style="text-align:center;color:var(--gray-500);padding:1.6rem;font-size:.88rem">'+(bons.length?'Aucun bon ne correspond à la recherche.':'Aucun bon généré pour le moment.')+'</div>'; return; }
   host.innerHTML=rows.map(b=>{
@@ -10906,13 +10991,13 @@ function bonPatientSearch(){
   const el=document.getElementById('bon-psugg');
   if(bonDraft)bonDraft.patientRef=null;
   if(q.length<2){el.style.display='none';return;}
-  const m=patients.filter(p=>(p.nom+' '+p.prenom).toLowerCase().includes(q)).slice(0,6);
+  const m=patients.filter(p=>rechCorrespond(q, p.nom, p.prenom)).slice(0,6);
   if(!m.length){el.style.display='none';return;}
   bonResPatients=m;
   el.style.display='block';
   el.innerHTML=m.map((p,i)=>'<div style="padding:9px 12px;cursor:pointer;font-size:.86rem;border-bottom:1px solid var(--gray-200)" onmousedown="bonFillPatient('+i+')">'
     +'<div style="font-weight:600;color:var(--gray-900)">'+hEsc(p.nom)+' '+hEsc(p.prenom)+'</div>'
-    +'<div style="font-size:.74rem;color:var(--gray-500)">'+(p.dob?hEsc(new Date(p.dob).toLocaleDateString('fr-FR')):'Date de naissance non renseignée')+'</div></div>').join('');
+    +'<div style="font-size:.74rem;color:var(--gray-500)">'+(dobFr(p.dob)?hEsc(dobFr(p.dob)):'Date de naissance non renseignée')+'</div></div>').join('');
 }
 function bonFillPatient(i){
   const p=bonResPatients[i]; if(!p) return;
@@ -10935,11 +11020,11 @@ function validateBon(){
   if(!me.sig){ if(!confirm('Vous n\'avez pas de signature enregistrée (Back Office → Collaborateurs → Signature). Générer le bon avec une zone de signature vide ?'))return; }
   const w=window.open('','_blank'); // onglet ouvert dans le geste du clic (évite le blocage des pop-ups)
   const now=new Date();
-  const dob=dobIso(document.getElementById('bon-dob').value)||'';
+  const dob=dobExigee('bon-dob', true); if(dob===null) return;
   const datePresc=document.getElementById('bon-date').value||todayStr();
   const rec={
     id:Date.now(), num:bonNextNum(),
-    date:new Date().toISOString().split('T')[0], dateFr:now.toLocaleDateString('fr-FR'), heure:now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),
+    date:isoLocal(new Date()), dateFr:now.toLocaleDateString('fr-FR'), heure:now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),
     operateurId:currentUser.id, operateur:currentUser.prenom+' '+currentUser.nom, rpps:me.rpps||'', sig:me.sig||'',
     patientRef:bonDraft?bonDraft.patientRef:null,
     benef:{ nom, prenom, dob, dobFr:dob?new Date(dob).toLocaleDateString('fr-FR'):'', rang:document.getElementById('bon-rang').value||'1', ss:document.getElementById('bon-ss').value.trim() },
@@ -11056,13 +11141,13 @@ function girPatientSearch(){
   const el=document.getElementById('gir-psugg');
   if(girDraft)girDraft.patientRef=null;
   if(q.length<2){el.style.display='none';return;}
-  const m=patients.filter(p=>(p.nom+' '+p.prenom).toLowerCase().includes(q)).slice(0,6);
+  const m=patients.filter(p=>rechCorrespond(q, p.nom, p.prenom)).slice(0,6);
   if(!m.length){el.style.display='none';return;}
   girResPatients=m;
   el.style.display='block';
   el.innerHTML=m.map((p,i)=>'<div style="padding:9px 12px;cursor:pointer;font-size:.86rem;border-bottom:1px solid var(--gray-200)" onmousedown="girFillPatient('+i+')">'
     +'<div style="font-weight:600;color:var(--gray-900)">'+hEsc(p.nom)+' '+hEsc(p.prenom)+'</div>'
-    +'<div style="font-size:.74rem;color:var(--gray-500)">'+(p.dob?hEsc(new Date(p.dob).toLocaleDateString('fr-FR')):'Date de naissance non renseignée')+'</div></div>').join('');
+    +'<div style="font-size:.74rem;color:var(--gray-500)">'+(dobFr(p.dob)?hEsc(dobFr(p.dob)):'Date de naissance non renseignée')+'</div></div>').join('');
 }
 function girFillPatient(i){
   const p=girResPatients[i]; if(!p) return;
@@ -11084,7 +11169,7 @@ function validateGirerd(){
   err.style.display='none';
   const w=window.open('','_blank'); // onglet ouvert dans le geste du clic (évite le blocage des pop-ups)
   const now=new Date();
-  const dob=dobIso(document.getElementById('gir-dob').value)||'';
+  const dob=dobExigee('gir-dob', true); if(dob===null) return;
   const dpass=document.getElementById('gir-date').value||todayStr();
   const nOui=ans.filter(a=>a==='oui').length;
   const rec={
@@ -11310,13 +11395,13 @@ function apPatientSearch(){
   const el=document.getElementById('ap-psugg');
   if(apDraft)apDraft.patientRef=null;
   if(q.length<2){el.style.display='none';return;}
-  const m=patients.filter(p=>(p.nom+' '+p.prenom).toLowerCase().includes(q)).slice(0,6);
+  const m=patients.filter(p=>rechCorrespond(q, p.nom, p.prenom)).slice(0,6);
   if(!m.length){el.style.display='none';return;}
   apResPatients=m;
   el.style.display='block';
   el.innerHTML=m.map((p,i)=>'<div style="padding:9px 12px;cursor:pointer;font-size:.86rem;border-bottom:1px solid var(--gray-200)" onmousedown="apFillPatient('+i+')">'
     +'<div style="font-weight:600;color:var(--gray-900)">'+hEsc(p.nom)+' '+hEsc(p.prenom)+'</div>'
-    +'<div style="font-size:.74rem;color:var(--gray-500)">'+(p.dob?hEsc(new Date(p.dob).toLocaleDateString('fr-FR')):'Date de naissance non renseignée')+'</div></div>').join('');
+    +'<div style="font-size:.74rem;color:var(--gray-500)">'+(dobFr(p.dob)?hEsc(dobFr(p.dob)):'Date de naissance non renseignée')+'</div></div>').join('');
 }
 function apFillPatient(i){
   const p=apResPatients[i]; if(!p) return;
@@ -11337,15 +11422,18 @@ function validateAp(){
   const sit=document.querySelector('input[name="ap-sit"]:checked')?.value||'deux';
   if(sit==='empeche' && !V('ap-emp')){ err.textContent='Indiquez le nom du second responsable légal empêché de signer.'; err.style.display='block'; return; }
   err.style.display='none';
+  // `new Date('12/03/2020')` se lit mois/jour : le document imprimait le 3
+  // décembre, ou « Invalid Date » au-delà du 12. On passe par dobIso.
+  const dob=dobExigee('ap-dob', true); if(dob===null) return;
   const w=window.open('','_blank'); // onglet ouvert dans le geste du clic (évite le blocage des pop-ups)
-  const dob=V('ap-dob'), dat=V('ap-date')||todayStr();
+  const dat=V('ap-date')||todayStr();
   const rec={
     num:apNextNum(),
     dateFr:dat?new Date(dat).toLocaleDateString('fr-FR'):new Date().toLocaleDateString('fr-FR'),
     operateur:currentUser.prenom+' '+currentUser.nom,
     vaccin,
     enfant:{ nom, prenom, sexe:(document.querySelector('input[name="ap-sexe"]:checked')?.value||''),
-      dobFr:dob?new Date(dob).toLocaleDateString('fr-FR'):'', ss:V('ap-ss'), cp:V('ap-cp') },
+      dobFr:dobFr(dob), ss:V('ap-ss'), cp:V('ap-cp') },
     p1:{nom:p1, tel:V('ap-t1')},
     p2:{nom:V('ap-p2'), tel:V('ap-t2')},
     sit, empeche:V('ap-emp'), accompagnant:V('ap-acc'),
@@ -11551,7 +11639,7 @@ function renderRetours(){
   const host=document.getElementById('ret-list'); if(!host)return;
   const q=(document.getElementById('ret-q')?.value||'').trim().toLowerCase();
   let rows=retours.slice().sort((a,b)=>b.id-a.id);
-  if(q){ rows=rows.filter(r=>[r.num,r.patient,r.parc,r.canalLbl].some(v=>(v||'').toLowerCase().includes(q))); }
+  if(q){ rows=rows.filter(r=>rechCorrespond(q, r.num,r.patient,r.parc,r.canalLbl)); }
   const cnt=document.getElementById('ret-count'); if(cnt)cnt.textContent=retours.length?retours.length+' retour(s)':'';
   if(!rows.length){ host.innerHTML='<div style="text-align:center;color:var(--gray-500);padding:1.6rem;font-size:.88rem">'+(retours.length?'Aucun retour ne correspond à la recherche.':'Aucun retour enregistré pour le moment.')+'</div>'; return; }
   host.innerHTML=rows.map(r=>{
@@ -11589,7 +11677,7 @@ function retPatientSearch(){
   const el=document.getElementById('ret-psugg');
   if(retDraft)retDraft.patientRef=null;
   if(q.length<2){el.style.display='none';return;}
-  const m=patients.filter(p=>(p.nom+' '+p.prenom).toLowerCase().includes(q)).slice(0,6);
+  const m=patients.filter(p=>rechCorrespond(q, p.nom, p.prenom)).slice(0,6);
   if(!m.length){el.style.display='none';return;}
   retResPatients=m;
   el.style.display='block';
@@ -11616,7 +11704,7 @@ function validateRetour(){
   const now=new Date();
   const rec={
     id:Date.now(), num:retourNextNum(),
-    date:now.toISOString().split('T')[0], dateFr:now.toLocaleDateString('fr-FR'),
+    date:isoLocal(now), dateFr:now.toLocaleDateString('fr-FR'),
     operateurId:currentUser.id, operateur:currentUser.prenom+' '+currentUser.nom,
     patient, patientRef:retDraft?retDraft.patientRef:null,
     fin, finFr:fin?new Date(fin).toLocaleDateString('fr-FR'):'',
@@ -12211,7 +12299,7 @@ function renderSmsLog(){
   const src=document.getElementById('smsl-src')?.value||'';
   let rows=smsLog.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   if(src) rows=rows.filter(r=>(r.source||'module')===src);
-  if(q) rows=rows.filter(r=>((r.nom||'')+' '+(r.prenom||'')+' '+(r.tel||'')+' '+(r.text||'')+' '+(SMS_SOURCE_LBL[r.source||'module']||'')).toLowerCase().includes(q));
+  if(q) rows=rows.filter(r=>rechCorrespond(q, (r.nom||''), (r.prenom||''), (r.tel||''), (r.text||''), (SMS_SOURCE_LBL[r.source||'module']||'')));
   const cnt=document.getElementById('smsl-count');
   if(cnt) cnt.textContent=smsLog.length?smsLog.length+' SMS envoyé'+(smsLog.length>1?'s':'')+(rows.length!==smsLog.length?' · '+rows.length+' affiché'+(rows.length>1?'s':''):''):'';
   if(!rows.length){
@@ -12695,7 +12783,7 @@ function sendCredPayLinkSms(){
       const cf=fraiche('credits',c.id)||c;
       credEnsureRelances(cf);
       cf.relances.push({
-        date:now.toISOString().split('T')[0],
+        date:isoLocal(now),
         time:now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),
         type:'sms', tpl:'sms', etape:2, body:r.text, smsId:r.id||null, smsTo:r.to||null,
         montant:(cf.montant||0),
@@ -12730,7 +12818,7 @@ async function sendCredPayLinkMail(){
     const cf=fraiche('credits',c.id)||c;
     credEnsureRelances(cf);
     cf.relances.push({
-      date:now.toISOString().split('T')[0],
+      date:isoLocal(now),
       time:now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),
       type:'mail', tpl:'courrier', etape:3, subject, body, montant:(cf.montant||0),
       notes:'Lien de paiement en ligne envoyé par mail ('+credPayEuro(p.montant)+' €)',
@@ -12834,7 +12922,7 @@ function openCredSms(credId, etape, date, notes){
       const cf=fraiche('credits',credId)||c;
       credEnsureRelances(cf);
       cf.relances.push({
-        date: date||now.toISOString().split('T')[0],
+        date: date||isoLocal(now),
         time: now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),
         type:'sms', tpl:'sms', etape, body:r.text, smsId:r.id||null, smsTo:r.to||null,
         montant:(cf.montant||0),
@@ -13348,7 +13436,7 @@ function journalFiltre(){
   return (journal||[])
     .filter(e=>e && e.ts>=depuis)
     .filter(e=>!who || e.uid===who)
-    .filter(e=>!q || ((e.act||'')+' '+(e.det||'')+' '+(e.unom||'')).toLowerCase().includes(q))
+    .filter(e=>!q || rechCorrespond(q, (e.act||''), (e.det||''), (e.unom||'')))
     .sort((a,b)=>b.ts-a.ts);
 }
 function renderJournal(){
@@ -13960,7 +14048,7 @@ fetch('/api/config', { cache: 'no-store' })
   .catch(() => {});
 
 // ═══════════ INIT ═══════════
-document.getElementById('dv-date').value=new Date().toISOString().split('T')[0];
+document.getElementById('dv-date').value=isoLocal(new Date());
 </script>
 <div id="pt-ov" class="pt-ov" onclick="if(event.target===this)ptFermer()">
   <div class="pt-modale">

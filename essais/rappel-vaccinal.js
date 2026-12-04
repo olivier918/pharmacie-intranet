@@ -58,6 +58,9 @@ function page(donnees) {
   ctx.window = ctx;
   ctx._collRef = (n) => colls[n];
   vm.createContext(ctx);
+  // La recherche commune (rechPlat / rechCorrespond) est prise dans la page.
+  const d0 = idx.indexOf('function rechPlat('), d1 = idx.indexOf('window.rechPlat=rechPlat', d0);
+  vm.runInContext(idx.slice(d0, d1), ctx);
   vm.runInContext(src, ctx);
   return { ctx, el, journal, colls };
 }

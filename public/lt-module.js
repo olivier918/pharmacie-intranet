@@ -116,7 +116,7 @@
       if (ltFiltre === 'ouverts' && !(etats[r.etat] || {}).ouvert) return false;
       if (ltFiltre === 'chiffrer' && !r.aChiffrer) return false;
       if (ltFiltre === 'dormants' && ltChaleur(r, tiede, froid) === '') return false;
-      if (q && !((r.labo || '') + ' ' + (r.cmd || '') + ' ' + (r.facture || '') + ' ' + (r.note || '')).toLowerCase().includes(q)) return false;
+      if (q && !rechCorrespond(q, (r.labo || '') ,  (r.cmd || '') ,  (r.facture || '') ,  (r.note || ''))) return false;
       return true;
     });
     // Les dossiers ouverts d'abord, et parmi eux les plus anciens en tête :

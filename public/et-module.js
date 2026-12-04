@@ -94,8 +94,12 @@
   // ── Dates ─────────────────────────────────────────────────────────────────
   const pad = n => String(n).padStart(2, '0');
   function etIso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  // Les dates de naissance existent sous deux formes dans l'annuaire : on
+  // délègue à dobFr, qui lit les deux — une étiquette sans date de naissance
+  // ne doit pas tenir à la façon dont la fiche a été saisie.
   function etFr(iso) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    if (typeof window !== 'undefined' && typeof window.dobFr === 'function') return window.dobFr(iso);
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
     return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
   }
   // Une DLU se pose en mois, pas en jours : « trois mois » est ce qu'on dit et

@@ -218,6 +218,10 @@
   // `refaireLaSaisie` : seuls les redessins DELIBERES reconstruisent un
   // formulaire ouvert. Voir la garde ci-dessous.
   window.lbRendBO = function (refaireLaSaisie) {
+    if (typeof window.garderSaisie === 'function') return window.garderSaisie('lb-q', function () { lbRendre(refaireLaSaisie); });
+    lbRendre(refaireLaSaisie);
+  };
+  function lbRendre(refaireLaSaisie) {
     const el = document.getElementById('lb-bo'); if (!el) return;
 
     // ON NE REDESSINE JAMAIS UN FORMULAIRE DÉJÀ OUVERT.
@@ -251,7 +255,7 @@
       + (lbVue === 'fiches' ? lbVueFiches(q, idx, dossiers)
          : lbVue === 'rattacher' ? lbVueRattacher(rat)
          : lbVueDoublons(dbl));
-  };
+  }
 
   function lbCompte(f, dossiers, idx) {
     return (dossiers || []).filter(r => lbDuDossier(r, idx) === f).length;
@@ -272,8 +276,7 @@
     const l = lbListe().filter(function (f) {
       if (!q) return true;
       const c = (f.contacts || []).map(x => (x.nom || '') + ' ' + (x.prenom || '') + ' ' + (x.mail || '')).join(' ');
-      return ((f.nom || '') + ' ' + (f.ville || '') + ' ' + (f.mail || '') + ' ' + (f.alias || []).join(' ') + ' ' + c)
-        .toLowerCase().includes(q);
+      return rechCorrespond(q, f.nom, f.ville, f.mail, (f.alias || []).join(' '), c);
     }).sort((a, b) => String(a.nom || '').localeCompare(String(b.nom || ''), 'fr', { sensitivity: 'base' }));
 
     if (!l.length) {

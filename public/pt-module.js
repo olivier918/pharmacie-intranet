@@ -362,8 +362,8 @@
   function rendreListe() {
     const q = (g('pt-q') && g('pt-q').value || '').toLowerCase().trim();
     liste = (typeof patients !== 'undefined' ? patients : [])
-      .filter(p => (((p.nom || '') + ' ' + (p.prenom || '')) + ' '
-        + (p.alias || []).map(a => a.nom + ' ' + a.prenom).join(' ')).toLowerCase().includes(q))
+      .filter(p => rechCorrespond(q, p.nom, p.prenom,
+        (p.alias || []).map(a => (a.nom || '') + ' ' + (a.prenom || '')).join(' ')))
       .sort((a, b) => String(a.nom || '').localeCompare(String(b.nom || ''), 'fr'));
     if (choisi && !liste.some(p => p.id === choisi)) choisi = null;
     if (!choisi && liste.length) choisi = liste[0].id;
@@ -582,7 +582,7 @@
           return '<div class="pt-ev"><span class="pt-ev-date">' + (x.ev.quand ? E(dateFr(x.ev.quand)) : '—') + '</span>'
             + '<span>' + x.ev.ico + '</span><span>'
             + '<span class="pt-ev-t">' + E(x.nom) + ' ' + E(x.prenom)
-            + (x.dob ? ' · ' + E(x.dob.split('-').reverse().join('/')) : '') + '</span>'
+            + (x.dob && typeof window.dobFr === 'function' && window.dobFr(x.dob) ? ' · ' + E(window.dobFr(x.dob)) : '') + '</span>'
             + '<div class="pt-ev-d">' + E(x.ev.lbl) + ' — ' + E(x.ev.titre) + '</div>'
             + '<div style="font-size:.77rem;color:#B45309;font-weight:600">' + raison + '</div>'
             + (x.candidats.length ? '<div>' + x.candidats.map(c => '<span class="pt-cand">' + E(c.nom) + ' '

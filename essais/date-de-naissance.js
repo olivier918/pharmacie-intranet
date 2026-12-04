@@ -164,7 +164,8 @@ const rn = lire('public/rn-module.js');
 t('le renouvellement se saisit en JJ/MM/AAAA aussi',
   /id="rn-dob" type="text"[^>]*placeholder="JJ\/MM\/AAAA"/.test(rn));
 t('... et ce qu’il enregistre repasse en ISO',
-  /dob: \(typeof dobIso==='function' \? \(dobIso\(g\('rn-dob'\)\.value\)\|\|''\)/.test(rn));
+  /const dobOk = \(typeof dobExigee === 'function'\) \? dobExigee\('rn-dob', !!rnEditId\)/.test(rn) && /dob: dobOk,/.test(rn));
+t('... une date illisible y est SIGNALÉE, pas effacée en silence', /if \(dobOk === null\) return;/.test(rn));
 t('la création depuis une demande aussi',
   /id="od-n-dob" type="text"[^>]*JJ\/MM\/AAAA/.test(od));
 t('... et elle refuse une date illisible',

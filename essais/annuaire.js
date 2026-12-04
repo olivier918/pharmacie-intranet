@@ -39,6 +39,10 @@ upsertPatient({nom:'MARTIN',prenom:'Jean',tel:'0699'});
 t('sans date, une saisie homonyme ne modifie AUCUNE des deux fiches',
   patients[1].tel==='0611' && !patients[2].tel);
 t('... elle crée une fiche à part plutôt que de choisir au hasard', patients.length===avant+1);
+upsertPatient({nom:'MARTIN',prenom:'Jean',tel:'0688'});
+upsertPatient({nom:'MARTIN',prenom:'Jean'});
+t('UNE SEULE FOIS : rappelée, elle n’empile pas des fiches au même identifiant',
+  patients.length===avant+1 && new Set(patients.map(p=>p.id)).size===patients.length);
 
 // Une fiche sans date se laisse completer.
 global.patients=[{id:'pt:DUPONT|MARIE',nom:'DUPONT',prenom:'Marie',dob:''}];

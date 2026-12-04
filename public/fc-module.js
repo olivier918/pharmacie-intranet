@@ -135,8 +135,8 @@
     const q = (el && el.value || '').trim().toLowerCase();
     const themes = FC_THEMES.map(t => {
       if (!q) return t;
-      if (t.label.toLowerCase().includes(q)) return t;
-      const fiches = t.fiches.filter(f => (f.titre + ' ' + f.desc).toLowerCase().includes(q));
+      if (rechCorrespond(q, t.label)) return t;
+      const fiches = t.fiches.filter(f => rechCorrespond(q, f.titre ,  f.desc));
       return fiches.length ? Object.assign({}, t, { fiches }) : null;
     }).filter(Boolean);
     wrap.innerHTML = themes.length ? themes.map(fcThemeHtml).join('') : '<div class="fc-empty">Aucune fiche ne correspond.</div>';
