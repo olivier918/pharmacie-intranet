@@ -78,11 +78,34 @@ function samePassword(input, expected) {
   return crypto.timingSafeEqual(a, b);
 }
 
-function setCookie(res) {
-  const token = sign({ exp: Date.now() + MAX_AGE_MS });
+function setCookie(res, debut, ajouter) {
+  const maintenant = Date.now();
+  const token = sign({ exp: maintenant + MAX_AGE_MS, debut: debut || maintenant });
   const parts = [`${COOKIE}=${token}`, 'HttpOnly', 'Path=/', 'SameSite=Lax', `Max-Age=${Math.floor(MAX_AGE_MS / 1000)}`];
   if (SECURE) parts.push('Secure');
-  res.setHeader('Set-Cookie', parts.join('; '));
+  if (ajouter && typeof res.append === 'function') res.append('Set-Cookie', parts.join('; '));
+  else res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+// ── LE COOKIE D'ACCÈS GLISSE TANT QUE LE POSTE SERT ─────────────────────────
+// Il durait douze heures à partir de la saisie du mot de passe commun, sans
+// jamais se prolonger. Tapé à 7 h, il expirait à 19 h, en pleine journée :
+// chaque enregistrement répondait « session expirée », et seul un
+// rechargement faisait réapparaître l'écran d'accès. On le renouvelle donc à
+// l'usage dès qu'il lui reste moins de six heures.
+//
+// Avec une borne : au-delà de sept jours depuis la saisie du mot de passe, on
+// ne prolonge plus — le mot de passe commun se retape une fois par semaine,
+// et un cookie volé ne vit pas indéfiniment.
+const GLISSE_SOUS_MS = 6 * 60 * 60 * 1000;
+const PLAFOND_MS = 7 * 24 * 60 * 60 * 1000;
+function aRenouveler(obj, maintenant) {
+  if (!obj || !obj.exp) return false;
+  const t = maintenant || Date.now();
+  // Un cookie d'avant cette règle n'a pas de `debut` : il est né douze heures
+  // avant son échéance.
+  const debut = obj.debut || (obj.exp - MAX_AGE_MS);
+  return (obj.exp - t) < GLISSE_SOUS_MS && (t - debut) < PLAFOND_MS;
 }
 
 function clearCookie(res) {
@@ -170,9 +193,14 @@ function gate(req, res, next) {
   if (ALLOW.has(req.path)) return next();
   if (appareilSonnette(req)) return next();
   if (ALLOW_PREFIXES.some(p => req.path.startsWith(p))) return next();
-  if (isAuthed(req)) return next();
+  const jeton = verify(parseCookies(req)[COOKIE]);
+  if (jeton) {
+    if (aRenouveler(jeton)) setCookie(res, jeton.debut || (jeton.exp - MAX_AGE_MS), true);
+    return next();
+  }
   if (req.path.startsWith('/api/')) return res.status(401).json({ ok: false, error: 'auth_required' });
   return res.status(200).type('html').send(LOGIN_HTML);
 }
 
-module.exports = { install, gate, AUTH_DISABLED, SONNETTE_TOKEN: !!SONNETTE_TOKEN };
+module.exports = { install, gate, AUTH_DISABLED, SONNETTE_TOKEN: !!SONNETTE_TOKEN,
+  aRenouveler, GLISSE_SOUS_MS, PLAFOND_MS };

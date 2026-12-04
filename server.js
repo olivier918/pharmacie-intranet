@@ -54,7 +54,8 @@ auth.install(app);            // routes /api/login, /api/logout (avant le portai
 // Accuses de remise SMS : Brevo n'a pas de session, il ne peut pas franchir
 // le portail. Sa route est donc montee AVANT, et gardee par un secret
 // d'en-tete plutot que par le mot de passe d'acces (voir accuses.js).
-accuses.installer(app, { getDb: () => db, lireEtat: lireEtatBrut, ecrireEtat: ecrireEtatBrut });
+accuses.installer(app, { getDb: () => db, lireEtat: lireEtatBrut, ecrireEtat: ecrireEtatBrut,
+  serialiser: (fn) => etatSerialise(fn) });
 
 // Arrivee des syntheses ASCA par courriel. Comme les accuses Brevo : l'appelant
 // n'a pas de session, sa route est donc montee AVANT le portail, et un secret
@@ -1028,6 +1029,7 @@ async function ecrireEtatBrut(data) {
 identite.installer(app, {
   lireEtat: lireEtatBrut,
   ecrireEtat: ecrireEtatBrut,
+  serialiser: (fn) => etatSerialise(fn),
   // Tout ce que le serveur constate lui-meme part aussi au journal des acces :
   // ouverture de session, changement de code, entree par le mot de passe de
   // secours. Ces lignes-la ne dependent d'aucun navigateur.
@@ -1066,7 +1068,8 @@ const smsProg = smsProgrammes.installer(app, {
   getDb: () => db,
   envoyerSms: sendSmsViaBrevo,
   smsConfigure: smsConfigured,
-  toMsisdn: toMsisdnFR
+  toMsisdn: toMsisdnFR,
+  serialiser: (fn) => etatSerialise(fn)
 });
 
 app.get('/api/config', (req, res) => {
@@ -1581,11 +1584,13 @@ async function marquerCreditPaye(creditId, info) {
   };
 
   if (db) {
-    const cur = await db.query('SELECT data FROM app_data WHERE id = 1');
-    const data = (cur.rows[0] && cur.rows[0].data) || {};
-    if (!appliquer(data)) return null;
-    await db.query('UPDATE app_data SET data = $1, updated_at = NOW() WHERE id = 1', [JSON.stringify(data)]);
-    return verdict;
+    return etatSerialise(async () => {
+      const cur = await db.query('SELECT data FROM app_data WHERE id = 1');
+      const data = (cur.rows[0] && cur.rows[0].data) || {};
+      if (!appliquer(data)) return null;
+      await db.query('UPDATE app_data SET data = $1, updated_at = NOW() WHERE id = 1', [JSON.stringify(data)]);
+      return verdict;
+    });
   }
   refuserDisque('credit paye');
   if (!fs.existsSync(DATA_FILE)) return null;
@@ -2105,6 +2110,12 @@ app.post('/api/data', async (req, res) => {
     // reste sur l'ancienne version renverrait les PIN qu'il detient encore, et
     // la fusion champ par champ les remettrait sagement en base.
     const incoming = identite.sansSecretsEntrants(req.body || {});
+    // DEUX POSTES QUI ENREGISTRENT AU MÊME INSTANT. Sans file, chacun lisait le
+    // même état, fusionnait sa copie, et le second écrivait par-dessus le
+    // premier : celui-ci recevait « ok », relâchait sa saisie, et la
+    // resynchronisation suivante la lui retirait — sans un message. La fusion
+    // (mergeState) n'est pas touchée : seul l'enchaînement change.
+    await etatSerialise(async () => {
     if (db) {
       // PostgreSQL — fusion au niveau des rubriques : un client sur une ancienne
       // version, qui n'envoie pas certaines rubriques (retours, bluestone,
@@ -2138,6 +2149,7 @@ app.post('/api/data', async (req, res) => {
         fs.writeFileSync(backupFile, JSON.stringify(merged, null, 2), 'utf8');
       }
     }
+    });
     res.json({ ok: true, saved: new Date().toISOString() });
   } catch (err) {
     console.error('Erreur sauvegarde:', err.message);
@@ -2174,8 +2186,19 @@ async function renouvEcrire(etat) {
 }
 // Les réponses des patients arrivent une par une mais peuvent se croiser : on les
 // sérialise pour qu'une lecture-modification-écriture n'en efface jamais une autre.
+//
+// UNE SEULE FILE POUR TOUTES LES ÉCRITURES DE L'ÉTAT. Elle servait aux réponses
+// des patients et aux dépôts ; elle sert désormais aussi aux sauvegardes des
+// postes (POST /api/data), aux codes, aux accusés SMS, aux SMS programmés et
+// aux paiements. Toute nouvelle lecture-modification-écriture de app_data doit
+// y passer — et ne jamais s'y appeler elle-même (une file qui s'attend se
+// bloque).
+//
+// Elle suppose UN SEUL processus (voir CLAUDE.md, « Un seul conteneur ») :
+// à deux conteneurs, il faudra un pg_advisory_xact_lock commun.
 let _renouvFile = Promise.resolve();
 function renouvSerialise(fn) { const p = _renouvFile.then(fn, fn); _renouvFile = p.catch(() => { }); return p; }
+const etatSerialise = renouvSerialise;
 
 function renouvParJeton(etat, token) {
   const arr = Array.isArray(etat.renouvellements) ? etat.renouvellements : [];
@@ -2308,9 +2331,14 @@ async function start() {
   // la regle « pas de migration ecrite en base », puisque le but EST d'en faire
   // disparaitre un secret.
   try {
-    const etat = await lireEtatBrut();
-    const n = identite.convertirCodes(etat);
-    if (n > 0) { await ecrireEtatBrut(etat); console.log('  🔑 ' + n + ' code(s) converti(s) en empreinte, clair efface'); }
+    const etat = await etatSerialise(async () => {
+      const e = await lireEtatBrut();
+      const k = identite.convertirCodes(e);
+      if (k > 0) await ecrireEtatBrut(e);
+      e.__convertis = k; return e;
+    });
+    const n = etat.__convertis; delete etat.__convertis;
+    if (n > 0) { console.log('  🔑 ' + n + ' code(s) converti(s) en empreinte, clair efface'); }
     const d = identite.diagnostic(etat);
     console.log('  🔑 Identite : ' + d.avecEmpreinte + '/' + d.personnes + ' code(s) en empreinte'
       + (d.encoreEnClair ? ', ' + d.encoreEnClair + ' ENCORE EN CLAIR' : '')

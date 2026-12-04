@@ -88,13 +88,19 @@ function installer(app, deps) {
   // Lecture-modification-écriture de l'état, comme le webhook de paiement.
   // `updatedAt` est réhaussé pour que la fusion par enregistrement fasse gagner
   // cette version sur la copie qu'un poste resté ouvert renverrait ensuite.
+  // Dans la file commune des écritures de l'état (etatSerialise, server.js) :
+  // sinon un poste qui enregistre au même instant efface la marque `sentAt`,
+  // et le SMS repart à la tournée suivante.
+  const enFile = (typeof deps.serialiser === 'function') ? deps.serialiser : (fn) => fn();
   async function majEtat(modifier) {
-    const db = getDb(); if (!db) return false;
-    const cur = await db.query('SELECT data FROM app_data WHERE id = 1');
-    const data = (cur.rows[0] && cur.rows[0].data) || {};
-    if (!modifier(data)) return false;
-    await db.query('UPDATE app_data SET data = $1, updated_at = NOW() WHERE id = 1', [JSON.stringify(data)]);
-    return true;
+    return enFile(async function () {
+      const db = getDb(); if (!db) return false;
+      const cur = await db.query('SELECT data FROM app_data WHERE id = 1');
+      const data = (cur.rows[0] && cur.rows[0].data) || {};
+      if (!modifier(data)) return false;
+      await db.query('UPDATE app_data SET data = $1, updated_at = NOW() WHERE id = 1', [JSON.stringify(data)]);
+      return true;
+    });
   }
 
   async function tournee() {

@@ -318,6 +318,11 @@ async function signataire(req, pin, data) {
 // ─────────────────────────────────────────────────────────────────────────────
 function installer(app, deps) {
   const { lireEtat, ecrireEtat, journaliser } = deps;
+  // Les lectures-modifications-écritures passent dans la même file que toutes
+  // les autres écritures de l'état (server.js, etatSerialise) : sans elle, un
+  // code PIN changé pendant qu'un poste enregistrait pouvait être effacé par
+  // la copie de ce poste, lue juste avant.
+  const enFile = (typeof deps.serialiser === 'function') ? deps.serialiser : (fn) => fn();
 
   // Qui suis-je ? Le front s'en sert au chargement pour reprendre une session
   // en cours plutot que de redemander le code a chaque rafraichissement.
@@ -432,7 +437,7 @@ function installer(app, deps) {
     const pw = String((req.body && req.body.pw) || '');
     if (!mail) return res.status(400).json({ ok: false, error: 'mail_requis' });
     if (pw && pw.length < 10) return res.status(400).json({ ok: false, error: 'mot_de_passe_trop_court' });
-    try {
+    return enFile(async () => { try {
       const data = await lireEtat();
       const moi = (data.staffDB || []).find(x => x && x.id === uid);
       if (!moi || !moi.admin) return res.status(403).json({ ok: false, error: 'interdit' });
@@ -442,7 +447,7 @@ function installer(app, deps) {
       await ecrireEtat(data);
       if (journaliser) journaliser(uid, 'Accès administrateur modifié');
       return res.json({ ok: true });
-    } catch (e) { return res.status(500).json({ ok: false, error: e.message }); }
+    } catch (e) { return res.status(500).json({ ok: false, error: e.message }); } });
   });
 
   // Changer un code. Seul chemin possible : la rubrique staffDB envoyee par les
@@ -453,7 +458,7 @@ function installer(app, deps) {
     const cible = String((req.body && req.body.id) || uid);
     const neuf = String((req.body && req.body.pin) || '').trim();
     if (!/^\d{4,8}$/.test(neuf)) return res.status(400).json({ ok: false, error: 'code_invalide' });
-    try {
+    return enFile(async () => { try {
       const data = await lireEtat();
       const liste = Array.isArray(data.staffDB) ? data.staffDB : [];
       const moi = liste.find(x => x && x.id === uid);
@@ -474,7 +479,7 @@ function installer(app, deps) {
       await ecrireEtat(data);
       if (journaliser) journaliser(uid, 'Code modifié' + (cible !== uid ? ' pour ' + cible : ''));
       return res.json({ ok: true });
-    } catch (e) { return res.status(500).json({ ok: false, error: e.message }); }
+    } catch (e) { return res.status(500).json({ ok: false, error: e.message }); } });
   });
 }
 

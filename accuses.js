@@ -183,6 +183,11 @@ function texteEchec(envoi, a) {
 
 async function ouvrirTransmissions(db, deps, echecs) {
   if (!echecs.length || !deps.lireEtat || !deps.ecrireEtat) return 0;
+  // Dans la file commune des écritures de l'état : voir etatSerialise (server.js).
+  if (typeof deps.serialiser === 'function') return deps.serialiser(() => ouvrirTransmissionsEnFile(db, deps, echecs));
+  return ouvrirTransmissionsEnFile(db, deps, echecs);
+}
+async function ouvrirTransmissionsEnFile(db, deps, echecs) {
   const blob = await deps.lireEtat();
   if (!blob || typeof blob !== 'object') return 0;
   const fils = Array.isArray(blob.threads) ? blob.threads : [];
