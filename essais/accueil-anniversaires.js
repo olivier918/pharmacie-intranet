@@ -47,13 +47,12 @@ console.log('\nL’ACCUEIL EN BANDEAUX\n');
 
 console.log('Plus de carrousel');
 t('ni piste qui défile, ni points, ni acGlisser', !/ac-mom-piste|ac-dots|acGlisser|scroll-snap/.test(src));
-t('les anniversaires ont leur pile de bandeaux, sous les annonces',
-  /id="ac-ann"><\/div>\s*<div class="ac-ann" id="ac-anniv"><\/div>/.test(src));
+t('pas de pile d’anniversaires à part au-dessus : tout est dans « Quoi de neuf ? »', !/id="ac-anniv"/.test(src));
 
 console.log('\nLes anniversaires, le 5 décembre');
 voyager('2026-12-05');
 M.acRendMoments();
-const a = el['ac-anniv'].innerHTML;
+const a = el['ac-mom-fil'].innerHTML;
 const ordre = M.acCartesAnniv(new Date()).map(x => x.staff.nom).join(',');
 t('aujourd’hui d’abord, puis les prochains, hier à la fin', ordre === 'AUJOURD,BIENTOT,HIER');
 t('au format des annonces : bandeau rose', (a.match(/class="ac-anx rose anniv/g) || []).length === 3);
@@ -71,7 +70,7 @@ t('SA CLÉ PORTE L’ANNÉE DE L’ANNIVERSAIRE (2027), pas celle du jour', jo &
 voyager('2027-01-02');
 t('et le 2 janvier, c’est la même clé : l’image posée la veille reste', M.acCartesAnniv(new Date()).find(x => x.staff.id === 6).cle === '6-2027-01-02');
 M.acRendMoments();
-const b = el['ac-anniv'].innerHTML;
+const b = el['ac-mom-fil'].innerHTML;
 t('un prénom piégé est échappé', /Jo &lt;b&gt; &quot;X&quot;/.test(b) && !/Jo <b>/.test(b));
 
 console.log('\nLes publications');
@@ -80,7 +79,9 @@ M.acRendMoments();
 const p = el['ac-mom-fil'].innerHTML;
 t('en bandeau elles aussi', /class="ac-anx sauge"/.test(p) && /Galette &lt;img&gt;/.test(p));
 t('l’auteur peut modifier et retirer, chacun peut aimer', /acFormMoment\(50\)/.test(p) && /acRetirerMoment\(50\)/.test(p) && /acAimer\(50\)/.test(p));
-t('le compteur ne compte que les publications', el['ac-mom-n'].textContent === 1);
+t('DANS LE FIL : l’anniversaire du jour, puis la publication, puis les autres anniversaires',
+  p.indexOf('AUJOURD') < p.indexOf('Galette') && p.indexOf('Galette') < p.indexOf('BIENTOT') && p.indexOf('BIENTOT') < p.indexOf('HIER'));
+t('le compteur compte tout le fil (3 anniversaires + 1 publication)', el['ac-mom-n'].textContent === 4);
 
 console.log('\nLe câblage');
 const noms = new Set(); for (const m of (a + p).matchAll(/onclick="([a-zA-Z_]\w*)\(/g)) noms.add(m[1]);

@@ -314,7 +314,6 @@
   </div>
 
   <div class="ac-ann" id="ac-ann"></div>
-  <div class="ac-ann" id="ac-anniv"></div>
 
   <div class="ac-card">
     <div class="ac-h"><svg class="ico"><use href="#ic-amical"></use></svg> Quoi de neuf ?
@@ -616,19 +615,22 @@
     return acCompteARebours(j);
   }
 
-  function acRendAnniversaires() {
-    const el = document.getElementById('ac-anniv'); if (!el) return;
-    const n = new Date(), u = acUser();
-    el.innerHTML = acCartesAnniv(n).map(a => acBandeauAnniv(a, u)).join('');
+  // Un seul fil, tout au format horizontal : l'anniversaire du jour passe
+  // devant, puis ce que l'equipe a publie, puis les anniversaires a venir ou
+  // tout juste passes. Le plus opportun d'abord, sans enterrer les publications.
+  function acFil(n) {
+    const a = acCartesAnniv(n);
+    return a.filter(x => x.cejour)
+      .concat(acVivants())
+      .concat(a.filter(x => !x.cejour));
   }
 
   function acRendMoments() {
-    acRendAnniversaires();
     const el = document.getElementById('ac-mom-fil'); if (!el) return;
-    const l = acVivants(), u = acUser();
+    const l = acFil(new Date()), u = acUser();
     document.getElementById('ac-mom-n').textContent = l.length;
     el.innerHTML = l.length
-      ? l.map(m => acBandeauMoment(m, u)).join('')
+      ? l.map(m => m.anniv ? acBandeauAnniv(m, u) : acBandeauMoment(m, u)).join('')
       : '<div class="ac-vide">Rien de neuf cette semaine. À vous de commencer.</div>';
   }
 
