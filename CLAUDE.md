@@ -1004,3 +1004,11 @@ touche à aucune hauteur ni largeur structurante. Retirer la ligne `<link>` rend
 l'ancien aspect à l'identique. Un nouveau module hérite du thème s'il emploie
 les classes communes (`.card`, `.fg`, `.btn`, `.bp`/`.bs`, `.twrap`, `.mbox`) et
 les variables (`--g-mid`, `--gray-200`…) plutôt que des couleurs écrites en dur.
+
+`public/tactile.css`, chargé juste après, est la **couche tactile** : cibles de
+44 à 48 px, champs à 16 px de texte (en dessous, l'iPad zoome à chaque toucher),
+menu en rail d'icônes à partir de 768 px. Elle garde l'en-tête à 64 px, sur
+lequel `formEnVue` pose les formulaires. Les modules injectent leur feuille
+après elle : pour retoucher une de leurs classes, préfixer par `#app`.
+Piège rencontré : le menu est une colonne flexible, et sans `flex-shrink:0` ses
+entrées se tassaient au point de couper la deuxième ligne des libellés.

@@ -1,0 +1,139 @@
+/* ════════════════════════════════════════════════════════════════════════════
+   TACTILE — Pilot se manie au doigt, sur la tablette du comptoir.
+
+   Troisième couche, chargée après index.html et theme.css. Comme le thème, elle
+   ne touche à aucune logique : retirer la ligne <link> rend l'aspect
+   précédent à l'identique.
+
+   La règle qui commande tout : une cible fait au moins 44 px — 48 pour ce
+   qu'on touche cent fois par jour (menu, champs, choix). C'est la taille d'un
+   doigt, pas d'un pointeur de souris ; en dessous, on touche à côté, et au
+   comptoir « à côté » veut dire « le patient d'en dessous ».
+
+   Ce qui ne change pas : la hauteur de l'en-tête (64 px), sur laquelle
+   formEnVue pose les formulaires, et le menu en tiroir du téléphone.
+
+   Les modules injectent leur feuille APRÈS celle-ci : quand on retouche une de
+   leurs classes, le sélecteur est préfixé par #app pour l'emporter.
+   ════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Le menu devient un rail d'icônes, libellé dessous (tablette, ordinateur) ── */
+@media (min-width:768px){
+  #app,#app.sb-collapsed{grid-template-columns:116px 1fr}
+  .sidebar{padding:12px 0 20px;gap:4px;scrollbar-width:thin}
+  #app .sb-item,#app.sb-collapsed .sb-item{
+    flex-direction:column;justify-content:center;align-items:center;gap:6px;
+    margin:0 10px;width:calc(100% - 20px);min-height:74px;padding:10px 4px;
+    border-radius:18px;font-size:.74rem;font-weight:600;line-height:1.15;
+    text-align:center;white-space:normal;position:relative;
+    /* Le menu est une colonne flexible : sans ceci, les entrées se tassent
+       pour tenir dans la hauteur, et la deuxième ligne du libellé est coupée. */
+    flex-shrink:0}
+  #app .sb-ico{width:26px;height:26px}
+  #app .sb-label,#app.sb-collapsed .sb-label{flex:none;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    overflow:hidden;text-overflow:clip;max-width:100%;word-break:normal;hyphens:auto}
+  /* La pastille passe dans le coin de l'icône, comme sur un téléphone. */
+  #app .sb-badge,#app.sb-collapsed .sb-badge{position:absolute;top:7px;right:16px;margin:0;
+    min-width:20px;height:20px;font-size:.66rem;box-shadow:0 0 0 2px #fff}
+  /* Les sous-entrées d'un groupe : plus basses, sur un fond qui dit « dedans ». */
+  #app .sb-sub,#app.sb-collapsed .sb-sub{min-height:60px;padding:8px 4px;font-size:.7rem;
+    background:var(--gray-100);border-radius:14px}
+  #app .sb-sub .sb-ico{width:20px;height:20px}
+  #app .sb-chev{position:absolute;bottom:4px;right:10px;margin:0;font-size:.6rem;padding:2px}
+  #app .sb-item.active::before,#app .sb-item.sb-porte::before{left:-10px;top:14px;bottom:14px}
+  .sb-sep{margin:8px 18px}
+}
+
+/* ── L'en-tête : mêmes 64 px, des boutons à la taille du doigt ─────────────── */
+.burger{width:46px;height:46px;border-radius:14px}
+.btn-ghost{min-height:46px;padding:0 18px;border-radius:23px;font-size:.92rem;font-weight:600;gap:8px}
+.btn-ghost.ico-seule{width:46px;padding:0;justify-content:center}
+.btn-ghost .ico{width:20px;height:20px}
+.h-av{width:44px;height:44px;font-size:.85rem}
+.timer-badge{height:36px;display:flex;align-items:center;justify-content:center;font-size:.85rem}
+#btn-sonnette{background:#FFF4EA;border-color:#F3D2B4;color:#9A3D07}
+#btn-sonnette:hover{background:#FFE9D6}
+@media (max-width:767px){
+  .burger{width:42px;height:42px}
+  .btn-ghost{min-height:42px;padding:0 11px}
+  .btn-ghost.ico-seule{width:42px}
+  .h-av{width:38px;height:38px}
+}
+
+/* ── Le texte : un cran plus grand, pour se lire debout, à un pas de l'écran ── */
+body{font-size:16px}
+.stitle{font-size:1.5rem;font-weight:800}
+
+/* ── Les boutons ──────────────────────────────────────────────────────────── */
+.btn{min-height:46px;padding:10px 20px;border-radius:14px;font-size:.95rem}
+.btn.sm,.sm{min-height:42px;padding:8px 16px;border-radius:12px;font-size:.88rem}
+.btn.btn-ico{width:48px;height:48px;min-width:48px;min-height:48px}
+.btn.btn-ico .ico{width:22px;height:22px}
+.btn-action,.status-btn{min-height:44px;padding:9px 18px;border-radius:12px;font-size:.9rem}
+
+/* ── Les champs : 48 px, et 16 px de texte (en dessous, l'iPad zoome à chaque
+      toucher et la page saute). ─────────────────────────────────────────────── */
+.fg{gap:6px}
+.fg label{font-size:.86rem}
+.fg input,.fg select,.fbar input,.fbar select,.mbox input[type=text],.mbox input[type=search],
+.mbox input[type=tel],.mbox input[type=email],.mbox input[type=date],.mbox select{
+  min-height:48px;font-size:1rem;border-radius:12px;padding:10px 14px}
+.fg textarea,.mbox textarea{font-size:1rem;border-radius:12px;padding:12px 14px;min-height:96px}
+.fgrid{gap:1.1rem}
+
+/* ── Les choix : des boutons à toucher, plus des cases à viser ─────────────── */
+.cbrow{gap:10px}
+.cbl{min-height:48px;padding:0 18px;border-radius:14px;font-size:.95rem;font-weight:600;
+  background:#fff;border:1px solid var(--gray-300);gap:10px}
+.cbl:hover{border-color:var(--gray-400)}
+.cbl input{width:20px;height:20px;margin:0}
+.cbl:has(input:checked){background:var(--g-pale);border:2px solid var(--g-mid);padding:0 17px;color:var(--g-dark);font-weight:700}
+.cbl:has(input[type=radio]:checked){box-shadow:0 0 0 4px var(--g-ring)}
+.fg input[type=checkbox],.fg input[type=radio]{width:20px;height:20px;min-height:0}
+
+/* ── Les listes de suggestions : une ligne, un doigt ───────────────────────── */
+.ac-drop .ac-item,#app .ac-item{min-height:52px;padding:10px 16px;display:flex;flex-direction:column;justify-content:center;font-size:.95rem}
+.ac-drop{border-radius:14px;overflow:hidden;box-shadow:0 14px 32px rgba(17,40,28,.16)}
+
+/* ── Les tableaux : des lignes qu'on touche sans viser ─────────────────────── */
+td{padding:14px 14px}
+th{padding:12px 14px}
+td select{min-height:42px;font-size:.92rem;border-radius:10px;padding:6px 10px}
+.badge{font-size:.78rem;padding:5px 11px}
+
+/* ── Cartes et fenêtres ───────────────────────────────────────────────────── */
+.card{border-radius:20px;padding:1.5rem 1.6rem}
+.twrap{border-radius:16px}
+.mbox{border-radius:24px;padding:2rem}
+.mbox h3{font-size:1.25rem}
+.overlay .mbox .btn{min-height:50px}
+
+/* ── L'accueil : les alertes deviennent des tuiles, les raccourcis des pavés ── */
+#app .ac-hello{margin-bottom:22px}
+#app .ac-alertes{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-bottom:22px}
+#app .ac-al{min-height:88px;border-radius:20px;padding:16px 18px;font-size:1rem;font-weight:700;
+  align-items:flex-start;flex-direction:column;justify-content:space-between;text-align:left;
+  border:1px solid var(--gray-200);box-shadow:var(--shadow);transition:transform .08s,box-shadow .15s}
+#app .ac-al:active{transform:scale(.985)}
+#app .ac-al .ac-pt{width:12px;height:12px}
+#app .ac-card{border-radius:22px;box-shadow:var(--shadow)}
+#app .ac-h{padding:16px 20px;font-size:.95rem;text-transform:none;letter-spacing:0;font-weight:800;color:var(--gray-900)}
+#app .ac-b{padding:16px 20px}
+#app .ac-lien{padding:14px 20px;font-size:.95rem}
+#app .ac-lien a,#app .ac-lien button{min-height:44px;display:inline-flex;align-items:center}
+#app .ac-fil{min-height:60px;padding:12px 16px;border-radius:14px;border-left:none;margin-bottom:10px}
+#app .ac-fil-t{font-size:1rem}
+#app .ac-fil-s{font-size:.86rem}
+#app .ac-rac{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+#app .ac-rac > *{min-height:96px;border-radius:18px}
+#app .ac-pt-b{min-height:42px;padding:0 18px;font-size:.92rem}
+#app .ac-sms-a{min-height:46px;display:inline-flex;align-items:center;border-radius:14px;padding:0 18px}
+
+/* ── Le bouton flottant d'ajout ───────────────────────────────────────────── */
+.fab-liv{min-height:60px;border-radius:30px;padding:0 26px;font-size:1.02rem}
+
+@media (prefers-reduced-motion:reduce){ #app .ac-al{transition:none} }
+@media print{
+  .btn,.cbl{min-height:0}
+  td,th{padding:6px 8px}
+}
