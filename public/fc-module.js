@@ -9,7 +9,8 @@
 
   // ---------- Configuration des thématiques ----------
   // serie  : PDF regroupant toutes les fiches (impression en un clic). Optionnel.
-  // fiches : file = chemin du PDF ; tone = couleur de la vignette.
+  // fiches : file = chemin du PDF ; tone = couleur de la vignette ;
+  //          format = 'A5' quand la fiche n'est pas en A4 (affiché sur la vignette).
   const FC_THEMES = [
     {
       id: 'aod', label: 'Entretiens AOD', sub: 'Anticoagulant oral direct',
@@ -49,8 +50,39 @@
       fiches: [
         { n: '1', titre: 'Conseils et signes d\'alerte', file: 'documents/fiches/fievre-enfant.pdf', tone: 'amber' }
       ]
+    },
+    {
+      id: 'varicelle', label: "Varicelle de l'enfant", sub: 'Soulager et éviter les complications',
+      fiches: [
+        { n: '1', titre: 'Soins, démangeaisons et signes d\'alerte', file: 'documents/fiches/varicelle-enfant.pdf', tone: 'pink', format: 'A5' }
+      ]
+    },
+    {
+      id: 'poux', label: 'Poux', sub: 'Traitement et prévention',
+      // La série est le PDF d'origine (recto verso) ; chaque fiche en est une
+      // page, séparée pour s'imprimer seule.
+      serie: 'documents/fiches/poux-serie.pdf',
+      fiches: [
+        { n: '1', titre: 'Se débarrasser des poux', file: 'documents/fiches/poux-1.pdf', tone: 'green', format: 'A5' },
+        { n: '2', titre: 'Famille, maison et école', file: 'documents/fiches/poux-2.pdf', tone: 'amber', format: 'A5' }
+      ]
+    },
+    {
+      id: 'denutrition', label: 'Dénutrition', sub: 'Adulte · compléments nutritionnels oraux',
+      serie: 'documents/fiches/denutrition-serie.pdf',
+      fiches: [
+        { n: '1', titre: "La dénutrition de l'adulte", file: 'documents/fiches/denutrition-1.pdf', tone: 'green' },
+        { n: '2', titre: 'Les compléments nutritionnels oraux', file: 'documents/fiches/denutrition-2.pdf', tone: 'amber' }
+      ]
+    },
+    {
+      id: 'tension', label: 'Automesure tensionnelle', sub: 'Hypertension artérielle',
+      fiches: [
+        { n: '1', titre: 'Bien mesurer sa tension à la maison', file: 'documents/fiches/tension-1.pdf', tone: 'teal' },
+        { n: '2', titre: 'Mon relevé de tension (3 jours)', file: 'documents/fiches/tension-2.pdf', tone: 'blue' }
+      ]
     }
-    // À venir : Relevé de mesure tensionnelle · Fiches allaitement …
+    // À venir : fiches allaitement …
   ];
   // couleur de la pastille-numéro de chaque fiche (fond plein, chiffre blanc)
   const FC_TONES = {
@@ -117,7 +149,9 @@
       '<div class="fc-head">' +
       '<span class="fc-num" style="background:' + c + '">' + fcEsc(f.n) + '</span>' +
       '<div class="fc-txt"><div class="fc-pt">' + fcEsc(f.titre) + '</div>' +
-      '<div class="fc-meta">Fiche conseil · PDF A4</div></div></div>' +
+      // Le format se lit sur la fiche (A4 par défaut) : la varicelle et les
+      // poux sont en A5, et l'annoncer en A4 ferait charger le mauvais papier.
+      '<div class="fc-meta">Fiche conseil · PDF ' + fcEsc(f.format || 'A4') + '</div></div></div>' +
       '<div class="fc-acts">' +
       '<button class="fc-btn fc-pri" onclick="fcPrint(\'' + f.file + '\')"><svg class="ico"><use href="#ic-imprimer"></use></svg> Imprimer</button>' +
       '<button class="fc-btn fc-gh" title="Aperçu" aria-label="' + fcEsc(lbl) + '" onclick="fcView(\'' + f.file + '\')"><svg class="ico"><use href="#ic-voir"></use></svg></button>' +
