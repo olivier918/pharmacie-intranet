@@ -31,6 +31,48 @@
     } catch (e) {}
   };
 
+  // ── LES ANNONCES ──────────────────────────────────────────
+  //
+  // Ce qui arrive bientôt et que toute l'équipe doit avoir vu. Une annonce
+  // n'est pas une alerte : elle ne demande rien, elle prévient — et elle
+  // DISPARAÎT TOUTE SEULE. C'est la seule règle qui compte : un bandeau
+  // qu'il faut penser à retirer reste affiché jusqu'en mars, et on
+  // désapprend à le lire.
+  //
+  // Elles sont écrites ici, dans le code, et pas dans les données : il y en a
+  // deux ou trois par an, chacune avec son image, et une rubrique de back
+  // office pour ça coûterait plus cher que de modifier cette liste.
+  //
+  //   jour   le jour J, en date locale
+  //   avant  à partir de combien de jours avant elle apparaît
+  //   apres  combien de jours elle reste APRÈS — 0 : elle s'efface le soir même
+  //   gif    dans public/, servi tel quel
+  //   suite  le texte qui remplace le premier une fois le jour J passé
+  const AC_ANN_AVANT = 21;
+  const AC_ANNONCES = [
+    {
+      cle: 'winprescription', jour: '2026-12-09', avant: 21, apres: 3, ton: 'sauge',
+      gif: 'annonce-winprescription.gif',
+      titre: 'On passe à winPrescription',
+      texte: 'Winpharma change son écran de délivrance. On scanne l’ordonnance, '
+           + 'et la proposition s’affiche : le patient, son historique, ses '
+           + 'renouvellements et les alertes au même endroit. Rien à installer, '
+           + 'rien à paramétrer — tout arrive avec la mise à jour.',
+      suite: 'On y est. Le temps que chacun prenne ses marques, on garde la main '
+           + 'légère au comptoir — et on se dit ce qui coince.'
+    },
+    {
+      cle: 'noel-2026', jour: '2026-12-18', avant: 21, apres: 0, ton: 'rose',
+      gif: 'annonce-noel.gif',
+      titre: 'Déjeuner de Noël',
+      texte: 'On fait un Secret Santa : chacun tire un collègue au sort et lui '
+           + 'apporte un petit cadeau. Le tirage se fera d’ici là.',
+      // Heure, lieu et budget dès qu'ils sont arrêtés : la ligne n'apparaît
+      // que si elle est remplie.
+      details: ''
+    }
+  ];
+
   // Calendrier LOCAL, jamais toISOString() : sur une date a minuit, la
   // conversion UTC renvoie la veille en heure de Paris.
   const pad = n => String(n).padStart(2, '0');
@@ -161,6 +203,33 @@
   .ac-dots{display:flex;gap:6px;justify-content:center;margin-top:4px}
   .ac-dot{width:7px;height:7px;border-radius:50%;background:var(--gray-300);border:none;padding:0;cursor:pointer}
   .ac-dot.on{background:var(--g-dark)}
+  /* Les annonces. Une image qui bouge attire l'oeil une fois ; c'est le
+     compte a rebours qui la fait relire chaque matin. Le GIF est pose en
+     « contain » sur le fond de la charte : en « cover », il serait rogne en haut
+     et en bas selon la longueur du texte a cote, et c'est justement la que
+     se trouvent le titre et la date. */
+  .ac-ann{display:flex;flex-direction:column;gap:12px;margin-bottom:18px}
+  .ac-anx{display:flex;align-items:stretch;background:#fff;border:1px solid var(--gray-200);
+    border-radius:14px;overflow:hidden}
+  .ac-anx-g{width:218px;flex:none;background:#F8F5F4 center/contain no-repeat;
+    border-right:1px solid var(--gray-200)}
+  .ac-anx-t{padding:14px 18px;flex:1;min-width:0;display:flex;flex-direction:column;
+    justify-content:center;gap:3px}
+  .ac-anx-j{font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.09em}
+  .ac-anx-h{font-size:1.05rem;font-weight:800;color:var(--gray-900);line-height:1.25}
+  .ac-anx-s{font-size:.85rem;color:var(--gray-700);line-height:1.5}
+  .ac-anx-d{font-size:.78rem;color:var(--gray-500);margin-top:3px}
+  .ac-anx.sauge{border-color:#CBE0D5}
+  .ac-anx.sauge .ac-anx-j{color:#1D5C3A}
+  .ac-anx.rose{border-color:#F0CEDD}
+  .ac-anx.rose .ac-anx-j{color:#B04A74}
+  /* Le jour passe, l'annonce s'efface doucement au lieu de disparaitre d'un
+     coup : on la voit partir, et on ne se demande pas ce qu'elle disait. */
+  .ac-anx.passe{opacity:.72}
+  @media(max-width:700px){
+    .ac-anx{flex-direction:column}
+    .ac-anx-g{width:100%;height:124px;border-right:none;border-bottom:1px solid var(--gray-200)}
+  }
   .ac-alertes{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
   .ac-al{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--gray-200);border-radius:11px;padding:9px 14px;font-size:.85rem;font-weight:600;color:var(--gray-700);cursor:pointer;font-family:inherit}
   .ac-al:hover{border-color:var(--g-border)}
@@ -255,6 +324,9 @@
     <span class="d" id="ac-date"></span>
     <span class="ac-pt-h" id="ac-entete"></span>
   </div>
+
+  <div class="ac-ann" id="ac-ann"></div>
+
   <div class="ac-card">
     <div class="ac-h"><svg class="ico"><use href="#ic-amical"></use></svg> Quoi de neuf ?
       <span class="ac-n" id="ac-mom-n">0</span></div>
@@ -402,6 +474,7 @@
     const d = document.getElementById('ac-date');
     if (d) d.textContent = n.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     acRendEntete();
+    acRendAnnonces();
     acChargerTemp();
     acRendMoments();
     acRendSms();
@@ -419,6 +492,66 @@
   // ne s'affichent qu'a partir de 1 — « 0 tâche » n'est pas une information,
   // c'est du bruit qu'on apprend a ignorer, et le jour ou il compte vraiment on
   // ne le voit plus.
+  // Le nombre de jours qui séparent d'une date, en jours de CALENDRIER : on
+  // compare deux minuits locaux, jamais deux instants. Entre 23 h et 1 h, une
+  // soustraction d'horodatages donne « dans 0 jour » la veille au soir.
+  // `Math.round` absorbe l'heure d'hiver, qui fait des journées de 23 ou 25 h.
+  function acJoursAvant(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    if (!m) return null;
+    const cible = new Date(+m[1], +m[2] - 1, +m[3]);
+    const n = new Date();
+    const auj = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+    return Math.round((cible - auj) / 86400000);
+  }
+  function acCompteARebours(j) {
+    if (j > 1) return 'Dans ' + j + ' jours';
+    if (j === 1) return 'Demain';
+    if (j === 0) return 'C’est aujourd’hui';
+    return 'Depuis ' + (-j) + ' jour' + (-j > 1 ? 's' : '');
+  }
+  function acAnnoncesVives() {
+    return AC_ANNONCES.map(function (a) {
+      const j = acJoursAvant(a.jour);
+      return (j === null) ? null : { a: a, j: j };
+    }).filter(function (x) {
+      if (!x) return false;
+      const avant = (x.a.avant == null) ? AC_ANN_AVANT : x.a.avant;
+      return x.j <= avant && x.j >= -(x.a.apres || 0);
+    }).sort(function (p, q) { return p.j - q.j; });
+  }
+  const AC_JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  const AC_MOIS_L = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet',
+                     'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  function acDateLongue(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    if (!m) return '';
+    const d = new Date(+m[1], +m[2] - 1, +m[3]);
+    return AC_JOURS[d.getDay()] + ' ' + (+m[3]) + ' ' + AC_MOIS_L[+m[2] - 1];
+  }
+  // La premiere lettre, et elle seule : « text-transform: capitalize » en
+  // mettait une a chaque mot, ce qui donnait « Mercredi 9 Decembre ». En
+  // francais, le mois n'en prend pas.
+  function acMaj(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
+
+  function acRendAnnonces() {
+    const el = document.getElementById('ac-ann'); if (!el) return;
+    const l = acAnnoncesVives();
+    el.innerHTML = l.map(function (x) {
+      const a = x.a, passe = x.j < 0;
+      const txt = (passe && a.suite) ? a.suite : a.texte;
+      return '<div class="ac-anx ' + E(a.ton || 'sauge') + (passe ? ' passe' : '') + '">'
+        + '<div class="ac-anx-g" style="background-image:url(\'' + E(a.gif) + '\')"></div>'
+        + '<div class="ac-anx-t">'
+        +   '<div class="ac-anx-j">' + E(acCompteARebours(x.j)) + '</div>'
+        +   '<div class="ac-anx-h">' + E(a.titre) + '</div>'
+        +   '<div class="ac-anx-s">' + E(txt) + '</div>'
+        +   '<div class="ac-anx-d">' + E(acMaj(acDateLongue(a.jour)))
+        +     (a.details ? ' · ' + E(a.details) : '') + '</div>'
+        + '</div></div>';
+    }).join('');
+  }
+
   function acRendEntete() {
     const el = document.getElementById('ac-entete'); if (!el) return;
     const t = acMesTodos().length;
