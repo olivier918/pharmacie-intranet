@@ -34,7 +34,11 @@ function bloc(debut, fin) {
   const b = src.indexOf(fin, a);
   return src.slice(a, b);
 }
+// Les annonces du module sont retirées (liste vide depuis le 05/12/2026) : on
+// éprouve le mécanisme avec les deux dernières, gardées ici comme exemples.
+const AC_ANNONCES_ESSAI_SRC = "const AC_ANNONCES_ESSAI = [\n    {\n      cle: 'winprescription', jour: '2026-12-09', avant: 21, apres: 3, ton: 'sauge',\n      gif: 'annonce-winprescription.gif',\n      titre: 'On passe à winPrescription',\n      texte: 'Winpharma change son écran de délivrance. On scanne l’ordonnance, '\n           + 'et la proposition s’affiche : le patient, son historique, ses '\n           + 'renouvellements et les alertes au même endroit. Rien à installer, '\n           + 'rien à paramétrer — tout arrive avec la mise à jour.',\n      suite: 'On y est. Le temps que chacun prenne ses marques, on garde la main '\n           + 'légère au comptoir — et on se dit ce qui coince.'\n    },\n    {\n      cle: 'noel-2026', jour: '2026-12-18', avant: 21, apres: 0, ton: 'rose',\n      gif: 'annonce-noel.gif',\n      titre: 'Déjeuner de Noël',\n      texte: 'On fait un Secret Santa : chacun tire un collègue au sort et lui '\n           + 'apporte un petit cadeau. Le tirage se fera d’ici là.',\n      // Heure, lieu et budget dès qu'ils sont arrêtés : la ligne n'apparaît\n      // que si elle est remplie.\n      details: ''\n    }\n  ];\n";
 const code = bloc('const AC_ANN_AVANT', '  // Calendrier LOCAL')
+             .replace(/const AC_ANNONCES = \[\];/, AC_ANNONCES_ESSAI_SRC.replace('AC_ANNONCES_ESSAI', 'AC_ANNONCES'))
            + bloc('  function acJoursAvant(', '  function acRendEntete()');
 const E = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -129,6 +133,7 @@ t('... et le bloc est vide, pas absent', ann.innerHTML === '');
 console.log('\nLe câblage dans l’accueil');
 t('le bloc existe dans le squelette', /<div class="ac-ann" id="ac-ann"><\/div>/.test(src));
 t('ET IL EST RENDU À CHAQUE AFFICHAGE', /acRendEntete\(\);\s*\n\s*acRendAnnonces\(\);/.test(src));
+t('LA PAGE D’ACCUEIL N’A PLUS AUCUNE ANNONCE EN COURS', /const AC_ANNONCES = \[\];/.test(src));
 t('les deux GIF sont bien dans le dépôt', ['annonce-winprescription.gif', 'annonce-noel.gif']
   .every(g => fs.existsSync(path.join(__dirname, '..', 'public', g))));
 // Un GIF de 3 Mo sur la page d'accueil, c'est l'accueil qui met trois

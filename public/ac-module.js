@@ -49,29 +49,9 @@
   //   gif    dans public/, servi tel quel
   //   suite  le texte qui remplace le premier une fois le jour J passé
   const AC_ANN_AVANT = 21;
-  const AC_ANNONCES = [
-    {
-      cle: 'winprescription', jour: '2026-12-09', avant: 21, apres: 3, ton: 'sauge',
-      gif: 'annonce-winprescription.gif',
-      titre: 'On passe à winPrescription',
-      texte: 'Winpharma change son écran de délivrance. On scanne l’ordonnance, '
-           + 'et la proposition s’affiche : le patient, son historique, ses '
-           + 'renouvellements et les alertes au même endroit. Rien à installer, '
-           + 'rien à paramétrer — tout arrive avec la mise à jour.',
-      suite: 'On y est. Le temps que chacun prenne ses marques, on garde la main '
-           + 'légère au comptoir — et on se dit ce qui coince.'
-    },
-    {
-      cle: 'noel-2026', jour: '2026-12-18', avant: 21, apres: 0, ton: 'rose',
-      gif: 'annonce-noel.gif',
-      titre: 'Déjeuner de Noël',
-      texte: 'On fait un Secret Santa : chacun tire un collègue au sort et lui '
-           + 'apporte un petit cadeau. Le tirage se fera d’ici là.',
-      // Heure, lieu et budget dès qu'ils sont arrêtés : la ligne n'apparaît
-      // que si elle est remplie.
-      details: ''
-    }
-  ];
+  // Vide depuis le 05/12/2026 : l'équipe préfère un accueil sans bandeau
+  // au-dessus de « Quoi de neuf ? ». Le mécanisme reste, pour la prochaine.
+  const AC_ANNONCES = [];
 
   // Calendrier LOCAL, jamais toISOString() : sur une date a minuit, la
   // conversion UTC renvoie la veille en heure de Paris.
