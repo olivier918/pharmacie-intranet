@@ -558,9 +558,11 @@
     const m = acMoments().find(x => x && x.type === 'anniv' && x.cle === cle);
     return m || null;
   }
-  // Fenetre glissante plutot que « le mois » : un bandeau par personne prend de
-  // la place, et le 30 novembre on veut deja voir l'anniversaire du 2 decembre.
-  const AC_ANNIV_AVANT = 14, AC_ANNIV_APRES = 2;
+  // Tout le mois en cours, comme avant le passage en bandeaux, PLUS les deux
+  // semaines qui suivent : le 30 novembre, on veut deja voir le 2 decembre.
+  // Une fenetre de quelques jours seulement faisait disparaitre l'anniversaire
+  // du 1er des le 4 : « celui de Paloma n'apparait pas » (05/12/2026).
+  const AC_ANNIV_AVANT = 14;
   function acCartesAnniv(n) {
     const auj = new Date(n.getFullYear(), n.getMonth(), n.getDate());
     return acStaff()
@@ -576,7 +578,8 @@
         });
         return { s: s, d: best.d, j: best.j };
       })
-      .filter(x => x.j <= AC_ANNIV_AVANT && x.j >= -AC_ANNIV_APRES)
+      .filter(x => (x.d.getFullYear() === auj.getFullYear() && x.d.getMonth() === auj.getMonth())
+                || (x.j >= 0 && x.j <= AC_ANNIV_AVANT))
       .sort((p, q) => (p.j < 0 ? 1000 - p.j : p.j) - (q.j < 0 ? 1000 - q.j : q.j))
       .map(function (x) {
         const cle = acCleAnniv(x.s, x.d.getFullYear());
