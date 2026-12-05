@@ -77,6 +77,14 @@
       ]
     },
     {
+      id: 'animaux', label: 'Chien et chat', sub: 'Vermifuges et puces',
+      serie: 'documents/fiches/animaux-serie.pdf',
+      fiches: [
+        { n: '1', titre: 'Vermifuger son chien et son chat', file: 'documents/fiches/animaux-1.pdf', tone: 'green', format: 'A5' },
+        { n: '2', titre: 'Se débarrasser des puces', file: 'documents/fiches/animaux-2.pdf', tone: 'amber', format: 'A5' }
+      ]
+    },
+    {
       id: 'denutrition', label: 'Dénutrition', sub: 'Adulte · compléments nutritionnels oraux',
       serie: 'documents/fiches/denutrition-serie.pdf',
       fiches: [

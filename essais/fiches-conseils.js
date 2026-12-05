@@ -31,7 +31,7 @@ t('identifiants de thématique uniques', new Set(ids).size === ids.length);
 t('chaque fiche a un titre et une couleur connue',
   T.every(th => th.fiches.every(fi => fi.titre && new RegExp('\\b' + fi.tone + ':').test(tons))));
 t('les nouvelles thématiques sont là',
-  ['varicelle', 'poux', 'gale', 'denutrition', 'tension'].every(i => ids.includes(i)));
+  ['varicelle', 'poux', 'gale', 'animaux', 'denutrition', 'tension'].every(i => ids.includes(i)));
 const gale = T.find(th => th.id === 'gale');
 t('la gale a ses trois fiches : comprimés, crème, linge et entourage', gale && gale.fiches.length === 3 && gale.serie);
 const tension = T.find(th => th.id === 'tension');
