@@ -53,6 +53,18 @@
 .timer-badge{height:36px;display:flex;align-items:center;justify-content:center;font-size:.85rem}
 #btn-sonnette{background:#FFF4EA;border-color:#F3D2B4;color:#9A3D07}
 #btn-sonnette:hover{background:#FFE9D6}
+/* À 1024 px (un iPad à l'horizontale), les boutons de l'en-tête avec leur texte
+   ne tenaient plus : la page débordait de 120 px. Jusqu'à 1280 px ils gardent
+   l'icône seule (le texte reste en infobulle), et ce qui ne tiendrait toujours
+   pas défile dans l'en-tête au lieu d'élargir la page. */
+header{min-width:0}
+.h-right{min-width:0;overflow-x:auto;scrollbar-width:none}
+.h-right::-webkit-scrollbar{display:none}
+.h-right > *{flex-shrink:0}
+@media (max-width:1280px){
+  .h-right .hide-mobile{display:none}
+  .h-right .btn-ghost{padding:0 13px}
+}
 @media (max-width:767px){
   .burger{width:42px;height:42px}
   .btn-ghost{min-height:42px;padding:0 11px}

@@ -420,6 +420,26 @@ table{width:100%;border-collapse:collapse;font-size:.85rem}
 .tournee-f{flex:none;display:flex;gap:6px}
 .tournee-f .btn[disabled]{opacity:.35;cursor:default}
 /* ── Formulaire de livraison ── */
+/* Ouvert : à côté de la liste sur écran large, au-dessus sur écran étroit.
+   Le sélecteur porte .active : sans lui, la section s'afficherait par-dessus
+   une autre dès qu'on change d'écran avec le formulaire ouvert. */
+#sec-livraisons.active.dform-ouvert{display:flex;flex-direction:column}
+#sec-livraisons.dform-ouvert > #dstats{order:0}
+#sec-livraisons.dform-ouvert > #dform{order:1;margin-bottom:1rem}
+#sec-livraisons.dform-ouvert > .card:not(#dform){order:2}
+/* À côté du formulaire, la carte de livraison n'a plus la place de mettre ses
+   étapes et ses boutons à droite : ils passent dessous. */
+#sec-livraisons.dform-ouvert .dc{grid-template-columns:minmax(0,1fr)}
+#sec-livraisons.dform-ouvert .dc-right{flex-wrap:wrap;justify-content:flex-start}
+#sec-livraisons.dform-ouvert .dc-notes-inline,#sec-livraisons.dform-ouvert .dc-prep-inline{max-width:100%}
+@media (min-width:1000px){
+  #sec-livraisons.active.dform-ouvert{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,440px);gap:16px;align-items:start}
+  #sec-livraisons.dform-ouvert > #dstats{grid-column:1 / -1;grid-row:1}
+  #sec-livraisons.dform-ouvert > .card:not(#dform){grid-column:1;grid-row:2;margin:0}
+  #sec-livraisons.dform-ouvert > #dform{grid-column:2;grid-row:2;margin:0;position:sticky;top:76px;
+    max-height:calc(100vh - 90px);overflow:auto}
+  #sec-livraisons.dform-ouvert .dform-large{grid-column:auto}
+}
 .dform{border:2px solid var(--g-border)}
 .dform-sec{padding:1.1rem 0;border-top:1px solid var(--gray-100)}
 .dform-sec:first-of-type{border-top:none;padding-top:.2rem}
@@ -5281,6 +5301,7 @@ function openDForm(id){
     delete form.dataset.editId;
   }
   if(typeof dLieuRendre==='function') dLieuRendre();   // essais : openDForm s'exécute seule
+  if(typeof dFormDisposer==='function') dFormDisposer(true);
   form.style.display='block';
   majFabLiv();
   formEnVue(form);
@@ -5466,7 +5487,16 @@ window.dDateRapide=function(jours){
   const d=new Date(); d.setDate(d.getDate()+(jours||0));
   const e=document.getElementById('d-date'); if(e) e.value=isoLocal(d);   // jour LOCAL (piège n°3)
 };
-function closeDForm(){document.getElementById('dform').style.display='none'; majFabLiv();}
+function closeDForm(){document.getElementById('dform').style.display='none'; if(typeof dFormDisposer==='function') dFormDisposer(false); majFabLiv();}
+// LE FORMULAIRE NE CHASSE PAS LA LISTE. Placé sous la liste, il obligeait la
+// page à descendre jusqu'à lui : la liste du jour sortait de l'écran, alors
+// qu'on la consulte justement en saisissant (« il a déjà une livraison
+// demain ? »). Sur écran large, il se pose à côté d'elle ; sur écran étroit,
+// au-dessus. Seule une classe change : openDForm et closeDForm restent les
+// deux seuls endroits qui touchent à l'affichage du formulaire.
+function dFormDisposer(ouvert){
+  const s=document.getElementById('sec-livraisons'); if(s) s.classList.toggle('dform-ouvert', !!ouvert);
+}
 // LE BOUTON FLOTTANT S'EFFACE QUAND LE FORMULAIRE EST OUVERT. Deux raisons, et
 // la seconde est la vraie : il ne propose plus rien d'utile, et surtout il se
 // poserait par-dessus « Enregistrer », en bas a droite du pave. Un bouton fixe
