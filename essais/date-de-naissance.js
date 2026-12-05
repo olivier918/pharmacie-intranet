@@ -135,7 +135,7 @@ t('les onze endroits qui posent une date passent par dobPoser',
 
 console.log('\nLe champ existait-il seulement ?');
 t('LIVRAISONS N’EN AVAIT AUCUN — il a été ajouté',
-  /<label>Date de naissance <span class="req">\*<\/span><\/label><input [^>]*id="d-dob">/.test(ix));
+  /<label[^>]*>Date de naissance <span class="req">\*<\/span><\/label><input [^>]*id="d-dob">/.test(ix));
 t('il est posé juste après le prénom, là où on le cherche',
   ix.indexOf('id="d-prenom"') < ix.indexOf('id="d-dob"')
   && ix.indexOf('id="d-dob"') < ix.indexOf('id="d-adresse"'));

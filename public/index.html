@@ -403,6 +403,40 @@ main{grid-area:main;padding:1.2rem;min-width:0}
 .twrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:.85rem}
 /* ── Locations en cartes ── */
+/* ── Tournée ── */
+.tournee-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.tournee-a{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--gray-200);border-radius:16px;padding:10px 12px}
+.tournee-a.tenu{box-shadow:0 14px 30px rgba(17,40,28,.2);border-color:var(--g-mid);background:var(--g-pale)}
+.tournee-poignee{flex:none;width:40px;height:48px;display:flex;align-items:center;justify-content:center;color:var(--gray-400);
+  cursor:grab;touch-action:none;border-radius:10px}
+.tournee-poignee:active{cursor:grabbing;background:var(--gray-100)}
+.tournee-n{flex:none;width:34px;height:34px;border-radius:50%;background:var(--g-dark);color:#fff;font-weight:800;
+  display:flex;align-items:center;justify-content:center}
+.tournee-t{flex:1;min-width:0;font-size:1rem}
+.tournee-t b{text-transform:uppercase}
+.tournee-h{font-size:.82rem;font-weight:700;color:var(--g-dark);background:var(--g-pale);border-radius:8px;padding:2px 7px}
+.tournee-s{font-size:.86rem;color:var(--gray-500);margin-top:2px}
+.tournee-q{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.tournee-f{flex:none;display:flex;gap:6px}
+.tournee-f .btn[disabled]{opacity:.35;cursor:default}
+/* ── Formulaire de livraison ── */
+.dform{border:2px solid var(--g-border)}
+.dform-sec{padding:1.1rem 0;border-top:1px solid var(--gray-100)}
+.dform-sec:first-of-type{border-top:none;padding-top:.2rem}
+.dform-sec h4{margin:0 0 .9rem;font-size:1rem;font-weight:750;color:var(--gray-900);display:flex;align-items:center;gap:8px}
+.dform-sec h4 .ico{color:var(--g-mid)}
+.dform-sec > .fg + .fg{margin-top:1rem}
+.dform-large{grid-column:span 2}
+@media(max-width:640px){.dform-large{grid-column:auto}}
+.dform-choix{display:flex;flex-wrap:wrap;gap:8px}
+.dform-choix button{min-height:48px;padding:0 18px;border-radius:14px;border:1px solid var(--gray-300);background:#fff;
+  font:inherit;font-size:.95rem;font-weight:600;color:var(--gray-700);cursor:pointer}
+.dform-choix button.on{background:var(--g-pale);border:2px solid var(--g-mid);color:var(--g-dark);font-weight:750;padding:0 17px}
+.dform-rapide{display:flex;gap:6px;margin-top:6px}
+.dform-pied{position:sticky;bottom:0;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;
+  margin:0 -1.6rem -1.5rem;padding:14px 1.6rem;background:rgba(250,251,250,.96);border-top:1px solid var(--gray-200);
+  border-radius:0 0 20px 20px;backdrop-filter:blur(6px)}
+#d-pj-fichier{min-height:48px;padding:10px;border:1px dashed var(--gray-300);border-radius:12px;background:var(--gray-100);width:100%}
 .vue-bascule{display:inline-flex;border:1px solid var(--gray-300);border-radius:12px;overflow:hidden;background:#fff}
 .vue-bascule button{border:none;background:none;font:inherit;font-size:.86rem;font-weight:600;color:var(--gray-700);
   padding:0 16px;min-height:40px;cursor:pointer}
@@ -731,6 +765,7 @@ tr:hover td{background:#fafffe}
         <div class="ch">
           <span class="ct"><svg class="ico"><use href="#ic-livraison"></use></svg> Livraisons</span>
           <div style="display:flex;gap:7px;flex-wrap:wrap">
+            <button class="btn bp sm no-print" onclick="tourneeOuvrir()"><svg class="ico"><use href="#ic-livraison"></use></svg> Organiser la tournée</button>
             <button class="btn bs sm no-print" onclick="window.print()"><svg class="ico"><use href="#ic-imprimer"></use></svg> Imprimer</button>
           </div>
         </div>
@@ -763,58 +798,86 @@ tr:hover td{background:#fafffe}
         aria-hidden="true">+</span><span class="fab-txt">Nouvelle livraison</span></button>
 
       <!-- FORM -->
-      <div class="card no-print" id="dform" style="display:none;border:2px solid var(--g-border)">
+      <!-- LE FORMULAIRE EN QUATRE BLOCS, dans l'ordre où l'on parle au téléphone :
+           qui, quand et où, ce qu'il faut prévoir, ce qu'il faut savoir. La
+           recherche « patient existant » qui le précédait faisait double emploi
+           avec le champ Nom, qui propose déjà les patients connus : deux
+           recherches pour un seul geste, et l'on ne savait laquelle utiliser.
+           Tous les identifiants restent les mêmes : saveD et openDForm n'ont pas
+           à changer. -->
+      <div class="card no-print dform" id="dform" style="display:none">
         <div class="ch">
           <span class="ct" id="dform-title">Nouvelle livraison</span>
-          <button class="btn bs sm" onclick="closeDForm()"><svg class="ico"><use href="#ic-fermer"></use></svg></button>
+          <button class="btn bs sm" onclick="closeDForm()" aria-label="Fermer"><svg class="ico"><use href="#ic-fermer"></use></svg></button>
         </div>
-        <div style="margin-bottom:1rem">
-          <div class="fg"><label>Rechercher patient existant</label>
-            <input type="text" id="ps-q" placeholder="Nom ou prénom…" oninput="pSearch()" autocomplete="off">
+
+        <section class="dform-sec">
+          <h4><svg class="ico"><use href="#ic-utilisateur"></use></svg> Patient</h4>
+          <div class="fgrid">
+            <div class="fg" style="position:relative"><label for="d-nom">Nom <span class="req">*</span></label>
+              <input type="text" id="d-nom" placeholder="Tapez les premières lettres…" autocomplete="off"
+                oninput="acPatient('d-nom','d-prenom','d-dob','d-ac','d-tel',null,'d-adresse','d-commune')"
+                onchange="dCompleterPatient()">
+              <div id="d-ac" class="ac-drop"></div>
+            </div>
+            <div class="fg"><label for="d-prenom">Prénom <span class="req">*</span></label><input type="text" id="d-prenom" placeholder="Prénom" onchange="dCompleterPatient()"></div>
+            <div class="fg"><label for="d-dob">Date de naissance <span class="req">*</span></label><input type="text" inputmode="numeric" maxlength="10" placeholder="JJ/MM/AAAA" oninput="dobMasque(this)" id="d-dob"></div>
+            <div class="fg"><label for="d-tel">Téléphone</label><input type="tel" inputmode="tel" id="d-tel" placeholder="06 12 34 56 78"></div>
+            <div class="fg dform-large"><label for="d-adresse">Adresse</label><input type="text" id="d-adresse" placeholder="N° et rue, bâtiment, étage, code…"></div>
+            <div class="fg"><label for="d-commune">Commune</label><input type="text" id="d-commune" placeholder="Mondeville"></div>
           </div>
-          <div id="ps-sugg" style="background:#fff;border:1px solid var(--gray-200);border-radius:7px;margin-top:3px;display:none;max-height:130px;overflow-y:auto"></div>
-        </div>
-        <div class="fgrid">
-          <div class="fg" style="position:relative"><label>Nom <span class="req">*</span></label>
-            <input type="text" id="d-nom" placeholder="NOM" autocomplete="off"
-              oninput="acPatient('d-nom','d-prenom','d-dob','d-ac','d-tel',null,'d-adresse','d-commune')"
-              onchange="dCompleterPatient()">
-            <div id="d-ac" class="ac-drop"></div>
-          </div>
-          <div class="fg"><label>Prénom <span class="req">*</span></label><input type="text" id="d-prenom" placeholder="Prénom" onchange="dCompleterPatient()"></div>
-          <div class="fg"><label>Date de naissance <span class="req">*</span></label><input type="text" inputmode="numeric" maxlength="10" placeholder="JJ/MM/AAAA" oninput="dobMasque(this)" id="d-dob"></div>
-          <div class="fg"><label>Adresse</label><input type="text" id="d-adresse" placeholder="Adresse complète"></div>
-          <div class="fg"><label>Commune</label><input type="text" id="d-commune" placeholder="Mondeville"></div>
-          <div class="fg"><label>Téléphone</label><input type="tel" id="d-tel" placeholder="06 …"></div>
+        </section>
+
+        <section class="dform-sec">
+          <h4><svg class="ico"><use href="#ic-calendrier"></use></svg> Quand et où</h4>
           <div class="fg"><label>Lieu de livraison</label>
-            <select id="d-lieu">
+            <div class="dform-choix" id="d-lieu-choix" role="group" aria-label="Lieu de livraison"></div>
+            <!-- La liste reste la valeur de référence (saveD la lit) ; les boutons
+                 au-dessus ne font que la régler. -->
+            <select id="d-lieu" hidden>
               <option>Domicile</option><option>EHPAD</option><option>IDE MDS</option>
               <option>IDE 9</option><option>Pharmacie</option>
             </select>
           </div>
-          <div class="fg"><label>Montant à régler (€)</label><input type="number" id="d-montant" placeholder="0.00" step="0.01" min="0"></div>
-          <div class="fg"><label>Date</label><input type="date" id="d-date"></div>
-          <div class="fg"><label>Heure <span style="font-weight:400;color:var(--gray-500)">(facultatif)</span></label><input type="time" id="d-heure"></div>
-        </div>
-        <div style="margin-top:.9rem">
-          <div class="fg" style="margin-bottom:.6rem"><label>Options</label></div>
+          <div class="fgrid" style="margin-top:1rem">
+            <div class="fg"><label for="d-date">Date</label>
+              <input type="date" id="d-date">
+              <div class="dform-rapide">
+                <button type="button" class="btn bs sm" onclick="dDateRapide(0)">Aujourd’hui</button>
+                <button type="button" class="btn bs sm" onclick="dDateRapide(1)">Demain</button>
+              </div>
+            </div>
+            <div class="fg"><label for="d-heure">Heure <span class="hint">(facultatif)</span></label><input type="time" id="d-heure"></div>
+          </div>
+        </section>
+
+        <section class="dform-sec">
+          <h4><svg class="ico"><use href="#ic-euro"></use></svg> À prévoir</h4>
           <div class="cbrow">
             <label class="cbl"><input type="checkbox" id="d-frigo"> <svg class="ico"><use href="#ic-frigo"></use></svg> Frigo</label>
             <label class="cbl"><input type="checkbox" id="d-promis"> <svg class="ico"><use href="#ic-promis"></use></svg> Promis</label>
             <label class="cbl"><input type="checkbox" id="d-ordo"> <svg class="ico"><use href="#ic-ordonnance"></use></svg> Ordonnance à récupérer</label>
           </div>
-        </div>
-        <div class="fg" style="margin-top:.9rem"><label>Informations préparation <span class="hint">— interne, non imprimé sur le ticket</span></label><textarea id="d-prepnotes" placeholder="Produits à préparer, stock, commande en cours, à vérifier…"></textarea></div>
-        <div class="fg" style="margin-top:.9rem"><label>Informations de livraison <span class="hint">— imprimé sur le ticket remis au patient</span></label><textarea id="d-notes" placeholder="Produits livrés, message ou consigne pour le patient…"></textarea></div>
-        <div class="fg no-print" style="margin-top:.9rem">
+          <div class="fgrid" style="margin-top:1rem">
+            <div class="fg"><label for="d-montant">Montant à régler (€)</label><input type="number" inputmode="decimal" id="d-montant" placeholder="0,00" step="0.01" min="0"></div>
+          </div>
+        </section>
+
+        <section class="dform-sec">
+          <h4><svg class="ico"><use href="#ic-document"></use></svg> Notes et pièces jointes</h4>
+        <div class="fg"><label>Informations préparation <span class="hint">— interne, non imprimé sur le ticket</span></label><textarea id="d-prepnotes" placeholder="Produits à préparer, stock, commande en cours, à vérifier…"></textarea></div>
+        <div class="fg"><label>Informations de livraison <span class="hint">— imprimé sur le ticket remis au patient</span></label><textarea id="d-notes" placeholder="Produits livrés, message ou consigne pour le patient…"></textarea></div>
+        <div class="fg no-print">
           <label>Pièces jointes <span class="hint">— ordonnance, devis, courrier… 8 Mo par fichier</span></label>
           <div id="d-pj-liste"></div>
           <input type="file" id="d-pj-fichier" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.docx,.xlsx,.doc,.xls"
                  onchange="dPjAjouter(this)" style="font-size:.84rem">
         </div>
-        <div style="display:flex;gap:8px;margin-top:1rem">
-          <button class="btn bp" onclick="saveD()"><svg class="ico"><use href="#ic-valider"></use></svg> Enregistrer</button>
+        </section>
+
+        <div class="dform-pied">
           <button class="btn bs" onclick="closeDForm()">Annuler</button>
+          <button class="btn bp" onclick="saveD()"><svg class="ico"><use href="#ic-valider"></use></svg> Enregistrer la livraison</button>
         </div>
       </div>
     </div>
@@ -2073,6 +2136,22 @@ tr:hover td{background:#fafffe}
 </div>
 
 <!-- Retour de matériel (location) -->
+<!-- La tournée du livreur. Une fenêtre, et non un morceau de la liste : la
+     liste est redessinée toutes les huit secondes (piège n°9), ce qui
+     couperait un glisser-déposer en plein geste. -->
+<div class="overlay" id="tournee-modal">
+  <div class="mbox" style="max-width:760px">
+    <h3><svg class="ico"><use href="#ic-livraison"></use></svg> <span id="tournee-titre">Tournée</span></h3>
+    <div style="font-size:.88rem;color:var(--gray-500);margin:-.6rem 0 1rem;line-height:1.5">
+      Faites glisser une livraison par sa poignée, ou utilisez les flèches. L’ordre est enregistré pour tous les postes.</div>
+    <div id="tournee-liste"></div>
+    <div style="display:flex;gap:10px;margin-top:1.2rem;flex-wrap:wrap;justify-content:flex-end">
+      <button class="btn bs" onclick="closeModal('tournee-modal')">Fermer</button>
+      <button class="btn bp" onclick="tourneeImprimer()"><svg class="ico"><use href="#ic-imprimer"></use></svg> Imprimer la fiche de tournée</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="retour-modal">
   <div class="mbox">
     <h3><svg class="ico"><use href="#ic-retour"></use></svg> Retour de matériel</h3>
@@ -5201,10 +5280,192 @@ function openDForm(id){
     const fp=document.getElementById('d-pj-fichier'); if(fp) fp.value='';
     delete form.dataset.editId;
   }
+  if(typeof dLieuRendre==='function') dLieuRendre();   // essais : openDForm s'exécute seule
   form.style.display='block';
   majFabLiv();
   formEnVue(form);
 }
+// ═══════════ LA TOURNÉE DU LIVREUR ═══════════
+// Le livreur range ses arrêts dans l'ordre où il les fera, puis imprime sa
+// fiche. Mêmes règles que l'ordre du jour des réunions (voir CLAUDE.md, « Un
+// ordre choisi à la main ») :
+//  - on renumérote TOUTE la tournée, 0..n-1 : ne numéroter que les deux arrêts
+//    échangés laisserait les autres sans rang, rejetés à la fin ;
+//  - chaque livraison renumérotée reçoit un updatedAt neuf, sinon la copie
+//    d'un poste resté en arrière défait l'ordre quelques secondes plus tard ;
+//  - UN SEUL endroit écrit l'ordre (tourneeAppliquer) : flèches et glisser y
+//    passent tous les deux ;
+//  - le glisser se fait aux événements pointeur, jamais au `draggable` du
+//    navigateur (qui ne marche pas au doigt), et seule la poignée porte
+//    touch-action:none, pour que la liste défile toujours au doigt ;
+//  - aucune migration : une livraison sans rang se range à son heure, puis à
+//    son nom, après celles qui en ont un.
+// La fenêtre ne garde que des IDENTIFIANTS (piège n°5) : chaque geste relit les
+// livraisons telles qu'elles sont maintenant.
+let tourneeDate=null;
+function tourneeArrets(date){
+  return deliveries.filter(function(d){ return d && d.date===date && d.lieu!=='Pharmacie' && d.status!=='done'; })
+    .slice().sort(tourneeCompare);
+}
+function tourneeCompare(a,b){
+  const ra=(typeof a.tourneeRang==='number'), rb=(typeof b.tourneeRang==='number');
+  if(ra&&rb&&a.tourneeRang!==b.tourneeRang) return a.tourneeRang-b.tourneeRang;
+  if(ra!==rb) return ra?-1:1;
+  const ha=a.heure||'99:99', hb=b.heure||'99:99';
+  if(ha!==hb) return ha<hb?-1:1;
+  return ((a.nom||'')+' '+(a.prenom||'')).localeCompare((b.nom||'')+' '+(b.prenom||''),'fr');
+}
+function tourneeAppliquer(ids){
+  const maintenant=Date.now();
+  ids.forEach(function(id,i){
+    const d=deliveries.find(function(x){ return x&&x.id===id; });
+    if(!d) return;
+    d.tourneeRang=i; d.updatedAt=maintenant;
+  });
+  if(typeof saveNow==='function') saveNow();
+  tourneeRendre();
+  if(typeof renderD==='function') renderD();
+}
+window.tourneeOuvrir=function(){
+  tourneeDate=(document.getElementById('dv-date')||{}).value||isoLocal(new Date());
+  tourneeRendre();
+  openModal('tournee-modal');
+};
+window.tourneeBouger=function(i,sens){
+  const ids=tourneeArrets(tourneeDate).map(function(d){ return d.id; });
+  const j=i+sens; if(i<0||j<0||i>=ids.length||j>=ids.length) return;
+  const t=ids[i]; ids[i]=ids[j]; ids[j]=t;
+  tourneeAppliquer(ids);
+};
+function tourneeRendre(){
+  const z=document.getElementById('tournee-liste'); if(!z) return;
+  const arr=tourneeArrets(tourneeDate);
+  const tt=document.getElementById('tournee-titre');
+  if(tt) tt.textContent='Tournée du '+new Date(tourneeDate+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})
+    +' — '+arr.length+' arrêt'+(arr.length>1?'s':'');
+  if(!arr.length){ z.innerHTML='<div style="text-align:center;color:var(--gray-500);padding:1.5rem">Aucune livraison à faire ce jour-là.</div>'; return; }
+  z.innerHTML='<ol class="tournee-l">'+arr.map(function(d,i){
+    const quoi=[];
+    if(d.frigo) quoi.push('<span class="badge" style="background:#E3F2FD;color:#0D47A1">Frigo</span>');
+    if(d.ordo) quoi.push('<span class="badge" style="background:#E8F5E9;color:#1B5E20">Ordonnance à récupérer</span>');
+    if(d.cautionCheque&&!d.chequeRecupereLe) quoi.push('<span class="badge" style="background:#EDE7F6;color:#4527A0">Chèque de caution</span>');
+    if(Number(d.montant)>0) quoi.push('<span class="badge" style="background:#FFF3E0;color:#E65100">'+hEsc(Number(d.montant).toFixed(2).replace('.',','))+' € à encaisser</span>');
+    return '<li class="tournee-a" data-id="'+hEsc(String(d.id))+'">'
+      +'<span class="tournee-poignee" aria-label="Déplacer" title="Faire glisser" onpointerdown="tourneeSaisir(event)">'
+        +'<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></svg></span>'
+      +'<span class="tournee-n">'+(i+1)+'</span>'
+      +'<div class="tournee-t"><b>'+hEsc(d.nom||'')+'</b> '+hEsc(d.prenom||'')
+        +(d.heure?' <span class="tournee-h">'+hEsc(d.heure)+'</span>':'')
+        +'<div class="tournee-s">'+hEsc([d.adresse,d.commune].filter(Boolean).join(', ')||'Adresse non renseignée')
+          +(d.lieu&&d.lieu!=='Domicile'?' · '+hEsc(d.lieu):'')+'</div>'
+        +(quoi.length?'<div class="tournee-q">'+quoi.join('')+'</div>':'')+'</div>'
+      +'<div class="tournee-f">'
+        +'<button type="button" class="btn bs btn-ico" aria-label="Monter" onclick="tourneeBouger('+i+',-1)"'+(i===0?' disabled':'')+'>▲</button>'
+        +'<button type="button" class="btn bs btn-ico" aria-label="Descendre" onclick="tourneeBouger('+i+',1)"'+(i===arr.length-1?' disabled':'')+'>▼</button>'
+      +'</div></li>';
+  }).join('')+'</ol>';
+}
+// Le glisser. Pendant le geste, on ne fait que déplacer des éléments à
+// l'écran ; l'ordre n'est écrit qu'au lâcher, d'après l'ordre affiché.
+let tourneeTenu=null;
+window.tourneeSaisir=function(ev){
+  const li=ev.target.closest('.tournee-a'); if(!li) return;
+  ev.preventDefault();
+  tourneeTenu={li:li, liste:li.parentElement, id:ev.pointerId};
+  li.classList.add('tenu');
+  try{ ev.target.setPointerCapture(ev.pointerId); }catch(e){}
+  document.addEventListener('pointermove', tourneeGlisser);
+  document.addEventListener('pointerup', tourneeLacher);
+  document.addEventListener('pointercancel', tourneeLacher);
+};
+function tourneeGlisser(ev){
+  const t=tourneeTenu; if(!t) return;
+  const autres=[...t.liste.children].filter(function(x){ return x!==t.li; });
+  let avant=null;
+  for(const x of autres){ const r=x.getBoundingClientRect(); if(ev.clientY<r.top+r.height/2){ avant=x; break; } }
+  if(avant) { if(t.li.nextSibling!==avant) t.liste.insertBefore(t.li, avant); }
+  else if(t.liste.lastElementChild!==t.li) t.liste.appendChild(t.li);
+}
+function tourneeLacher(){
+  const t=tourneeTenu; tourneeTenu=null;
+  document.removeEventListener('pointermove', tourneeGlisser);
+  document.removeEventListener('pointerup', tourneeLacher);
+  document.removeEventListener('pointercancel', tourneeLacher);
+  if(!t) return;
+  t.li.classList.remove('tenu');
+  const lus=[...t.liste.children].map(function(x){ return x.getAttribute('data-id'); });
+  // Les identifiants ont été écrits en texte dans la page : on les retrouve
+  // parmi les vrais, plutôt que de faire confiance à leur type.
+  const vrais=tourneeArrets(tourneeDate).map(function(d){ return d.id; });
+  const ids=lus.map(function(s){ return vrais.find(function(v){ return String(v)===s; }); }).filter(function(v){ return v!==undefined; });
+  const avant=vrais.join('|'), apres=ids.join('|');
+  if(ids.length===vrais.length && avant!==apres) tourneeAppliquer(ids);
+  else tourneeRendre();
+}
+// La fiche imprimée : la tournée dans l'ordre choisi, ce qu'il faut faire à
+// chaque arrêt, et une case à cocher. Les informations de PRÉPARATION, internes,
+// n'y figurent pas ; les consignes de livraison, oui (elles sont faites pour
+// sortir, c'est ce qui est déjà imprimé sur le ticket).
+window.tourneeImprimer=function(){
+  const arr=tourneeArrets(tourneeDate);
+  if(!arr.length){ alert('Aucune livraison à faire ce jour-là.'); return; }
+  const w=window.open('','_blank'); if(!w){ alert('Autorisez les fenêtres pop-up pour imprimer.'); return; }
+  const jour=new Date(tourneeDate+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const total=arr.reduce(function(s,d){ return s+(Number(d.montant)>0?Number(d.montant):0); },0);
+  const lignes=arr.map(function(d,i){
+    const faire=[];
+    if(d.frigo) faire.push('Frigo');
+    if(d.ordo) faire.push('Récupérer l’ordonnance');
+    if(d.cautionCheque&&!d.chequeRecupereLe) faire.push('Récupérer le chèque de caution');
+    if(Number(d.montant)>0) faire.push('Encaisser '+Number(d.montant).toFixed(2).replace('.',',')+' €');
+    return '<tr><td class="n">'+(i+1)+'</td>'
+      +'<td><b>'+hEsc(d.nom||'')+'</b> '+hEsc(d.prenom||'')+(d.heure?'<div class="p">'+hEsc(d.heure)+'</div>':'')+'</td>'
+      +'<td>'+hEsc(d.adresse||'—')+(d.commune?'<div class="p">'+hEsc(d.commune)+'</div>':'')
+        +(d.lieu&&d.lieu!=='Domicile'?'<div class="p">'+hEsc(d.lieu)+'</div>':'')+'</td>'
+      +'<td>'+hEsc(d.tel||'')+'</td>'
+      +'<td>'+faire.map(hEsc).join('<br>')+(d.notes?'<div class="p">'+hEsc(d.notes)+'</div>':'')+'</td>'
+      +'<td class="c">☐</td></tr>';
+  }).join('');
+  w.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Tournée du '+hEsc(jour)+'</title><style>'
+    +'@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;color:#111;font-size:12px;margin:0}'
+    +'h1{font-size:18px;margin:0 0 2px;color:#17533A}.s{color:#555;margin:0 0 12px}'
+    +'table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:7px 8px;vertical-align:top;text-align:left}'
+    +'th{background:#EEF4F0;font-size:11px;text-transform:uppercase;letter-spacing:.03em}'
+    +'td.n{width:26px;text-align:center;font-weight:700;font-size:15px}td.c{width:34px;text-align:center;font-size:18px}'
+    +'.p{color:#555;font-size:11px;margin-top:2px}tr{page-break-inside:avoid}.t{margin-top:10px;font-weight:700}'
+    +'</style></head><body>'
+    +'<h1>'+hEsc(OFFICINE.nom)+' — Tournée du '+hEsc(jour)+'</h1>'
+    +'<div class="s">'+arr.length+' arrêt'+(arr.length>1?'s':'')+(currentUser?' · Livreur : '+hEsc(currentUser.prenom||'')+' '+hEsc(currentUser.nom||''):'')
+      +' · '+hEsc(OFFICINE.tel)+'</div>'
+    +'<table><thead><tr><th>N°</th><th>Patient</th><th>Adresse</th><th>Téléphone</th><th>À faire</th><th>Livré</th></tr></thead><tbody>'
+    +lignes+'</tbody></table>'
+    +(total>0?'<div class="t">Total à encaisser : '+total.toFixed(2).replace('.',',')+' €</div>':'')
+    +'</body></html>');
+  w.document.close(); w.focus(); setTimeout(function(){ w.print(); },300);
+  if(typeof logAction==='function') logAction('Fiche de tournée imprimée', arr.length+' arrêt(s)');
+};
+// ── Le lieu en boutons ──────────────────────────────────────────────────────
+// Un menu déroulant, c'est deux gestes et une liste qui masque l'écran ; cinq
+// lieux se choisissent d'un coup d'œil et d'un doigt. La liste cachée reste la
+// seule valeur lue à l'enregistrement : les boutons la règlent, et se
+// redessinent à partir d'elle à chaque ouverture — un lieu resté d'une saisie
+// précédente ne peut donc pas s'afficher autrement qu'il sera enregistré.
+function dLieux(){ const s=document.getElementById('d-lieu'); return s?[...s.options].map(o=>o.value||o.textContent):[]; }
+function dLieuRendre(){
+  const z=document.getElementById('d-lieu-choix'), s=document.getElementById('d-lieu'); if(!z||!s) return;
+  z.innerHTML=dLieux().map(function(l,i){
+    const on=(s.value===l);
+    return '<button type="button" class="'+(on?'on':'')+'" aria-pressed="'+on+'" onclick="dLieuChoisir('+i+')">'+hEsc(l)+'</button>';
+  }).join('');
+}
+window.dLieuChoisir=function(i){
+  const l=dLieux()[i], s=document.getElementById('d-lieu'); if(l==null||!s) return;
+  s.value=l; dLieuRendre();
+};
+window.dDateRapide=function(jours){
+  const d=new Date(); d.setDate(d.getDate()+(jours||0));
+  const e=document.getElementById('d-date'); if(e) e.value=isoLocal(d);   // jour LOCAL (piège n°3)
+};
 function closeDForm(){document.getElementById('dform').style.display='none'; majFabLiv();}
 // LE BOUTON FLOTTANT S'EFFACE QUAND LE FORMULAIRE EST OUVERT. Deux raisons, et
 // la seconde est la vraie : il ne propose plus rien d'utile, et surtout il se
