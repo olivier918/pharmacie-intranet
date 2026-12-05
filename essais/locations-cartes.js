@@ -78,5 +78,33 @@ vm.createContext(c2);
 vm.runInContext(entre('let locVue=', 'window.locChoisirVue').replace('let locVue', 'var locVue'), c2);
 t('sans stockage (navigation privée), on retombe sur les cartes sans erreur', c2.locVue === 'cartes');
 
+console.log('\nLe tri des cartes');
+{
+  const c3 = { String, Object, renderLocs() { c3.rendus = (c3.rendus || 0) + 1; }, locTypeLabel: t => t, window: {} };
+  c3.window = c3;
+  vm.createContext(c3);
+  vm.runInContext(entre('let locSort=', '// ── Filtre par type').replace('let locSort', 'var locSort'), c3);
+  vm.runInContext(entre('window.locTrierCartes=', 'function locCarteHtml(l){'), c3);
+  const L = [
+    { nom: 'MARTIN', prenom: 'Jean', dateDebut: '2026-11-02' },
+    { nom: 'ÉLIE', prenom: 'Anne', dateDebut: '2026-12-01' },
+    { nom: 'durand', prenom: 'Marie', dateDebut: '2026-10-15' }
+  ];
+  const ordre = () => L.slice().sort(c3.locCompare).map(l => l.nom).join(',');
+  t('par défaut : la location la plus récente d’abord', ordre() === 'ÉLIE,MARTIN,durand');
+  c3.locTrierCartes('patient');
+  t('PAR NOM : ordre alphabétique, accents et casse compris (Durand, Élie, Martin)', ordre() === 'durand,ÉLIE,MARTIN');
+  t('... le bouton le dit', /class="on" aria-pressed="true" onclick="locTrierCartes\('patient'\)">Nom \(A → Z\)/.test(c3.locTriCartesHtml()));
+  c3.locTrierCartes('patient');
+  t('le retoucher retourne l’ordre (Z → A)', ordre() === 'MARTIN,ÉLIE,durand' && /Nom \(Z → A\)/.test(c3.locTriCartesHtml()));
+  c3.locTrierCartes('debut');
+  t('PAR DATE DE LOCATION : récentes d’abord', ordre() === 'ÉLIE,MARTIN,durand' && /\(récentes d’abord\)/.test(c3.locTriCartesHtml()));
+  c3.locTrierCartes('debut');
+  t('... puis anciennes d’abord', ordre() === 'durand,MARTIN,ÉLIE');
+  c3.locTrierCartes('nimporte');
+  t('une colonne inconnue est ignorée', ordre() === 'durand,MARTIN,ÉLIE' && c3.rendus === 4);
+  t('les cartes affichent le choix de tri au-dessus d’elles', /hote\.innerHTML=locTriCartesHtml\(\)\+/.test(ix));
+}
+
 console.log('\n' + ok + ' vérifications, ' + ko + ' échec(s)\n');
 process.exit(ko ? 1 : 0);

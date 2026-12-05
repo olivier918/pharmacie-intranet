@@ -409,6 +409,7 @@ table{width:100%;border-collapse:collapse;font-size:.85rem}
 .vue-bascule button + button{border-left:1px solid var(--gray-300)}
 .vue-bascule button.on{background:var(--g-dark);color:#fff}
 .twrap.loc-en-cartes{border:none;background:none;overflow:visible}
+.loc-tri{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;font-size:.86rem;font-weight:600;color:var(--gray-500)}
 .loc-cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:14px}
 .loc-carte{background:#fff;border:1px solid var(--gray-200);border-radius:18px;padding:16px 18px;
   display:flex;flex-direction:column;gap:11px;box-shadow:0 1px 2px rgba(17,40,28,.04)}
@@ -8405,6 +8406,26 @@ function locMajBascule(){
     b.classList.toggle('on', locVue===v);
   });
 }
+// En cartes, il n'y a pas d'en-têtes de colonnes à toucher pour trier : deux
+// boutons les remplacent. Ils écrivent le MÊME locSort que les colonnes de la
+// liste, pour que passer d'une vue à l'autre garde l'ordre choisi. Toucher le
+// bouton déjà actif retourne l'ordre (A → Z / Z → A, récentes / anciennes).
+window.locTrierCartes=function(col){
+  if(col!=='patient'&&col!=='debut') return;
+  if(locSort.col===col) locSort.dir=-locSort.dir;
+  else locSort={col:col, dir:(col==='patient'?1:-1)};
+  renderLocs();
+};
+function locTriCartesHtml(){
+  const nom=locSort.col==='patient', deb=locSort.col==='debut';
+  return '<div class="loc-tri no-print"><span>Trier</span>'
+    +'<div class="vue-bascule" role="group" aria-label="Ordre des cartes">'
+    +'<button type="button" class="'+(nom?'on':'')+'" aria-pressed="'+nom+'" onclick="locTrierCartes(\'patient\')">'
+      +'Nom '+(nom&&locSort.dir<0?'(Z → A)':'(A → Z)')+'</button>'
+    +'<button type="button" class="'+(deb?'on':'')+'" aria-pressed="'+deb+'" onclick="locTrierCartes(\'debut\')">'
+      +'Date de location '+(deb&&locSort.dir>0?'(anciennes d’abord)':'(récentes d’abord)')+'</button>'
+    +'</div></div>';
+}
 function locCarteHtml(l){
   const a=locAlert(l);
   const etat=locCautionEtat(l);
@@ -8521,9 +8542,9 @@ function renderLocs(){
   locMajBascule();
   hote.classList.toggle('loc-en-cartes', locVue==='cartes');
   if(locVue==='cartes'){
-    hote.innerHTML=f.length
+    hote.innerHTML=locTriCartesHtml()+(f.length
       ? '<div class="loc-cartes">'+f.map(locCarteHtml).join('')+'</div>'
-      : '<div style="text-align:center;color:var(--gray-500);padding:1.5rem">Aucune location pour ce filtre</div>';
+      : '<div style="text-align:center;color:var(--gray-500);padding:1.5rem">Aucune location pour ce filtre</div>');
     return;
   }
 
