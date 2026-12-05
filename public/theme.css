@@ -43,7 +43,10 @@ header{background:rgba(255,255,255,.86);backdrop-filter:saturate(1.6) blur(12px)
 .burger{background:#fff;border-color:var(--gray-200);border-radius:11px}
 .btn-ghost{border-radius:10px;border-color:var(--gray-200);color:var(--gray-700);font-weight:500}
 .btn-ghost:hover{background:var(--g-pale);border-color:var(--g-border);color:var(--g-dark)}
-.h-av{background:linear-gradient(135deg,var(--g-light),var(--g-dark));box-shadow:0 0 0 2px #fff,0 0 0 3px var(--g-border)}
+/* background-IMAGE et non « background: » : le raccourci remettait à zéro la
+   taille et le cadrage posés par index.html, et la photo de 128 px s'affichait
+   à sa taille réelle dans un rond de 44 — on n'en voyait que le coin. */
+.h-av{background-image:linear-gradient(135deg,var(--g-light),var(--g-dark));background-size:cover;background-position:center;background-repeat:no-repeat;box-shadow:0 0 0 2px #fff,0 0 0 3px var(--g-border)}
 .timer-badge{border-radius:999px}
 
 /* L'en-tête débordait d'une centaine de pixels sur téléphone, et toute la page
