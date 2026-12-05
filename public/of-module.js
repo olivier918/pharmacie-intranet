@@ -150,12 +150,22 @@
       : '<div class="of-l-i of-l-vide" title="affiche à venir">—</div>';
   }
 
+  // Où en est le cadeau : « 12 / 50 réservés », ou rien s'il n'y en a pas.
+  function ofCadeauTxt(o) {
+    const st = parseInt(o && o.cadeau_stock, 10) || 0, pris = parseInt(o && o.cadeaux_pris, 10) || 0;
+    if (!st && !pris) return '';
+    return pris + ' / ' + st + ' cadeau' + (st > 1 ? 'x' : '') + ' réservé' + (pris > 1 ? 's' : '')
+      + (pris >= st && st ? ' · épuisé' : '');
+  }
   function ofLigne(o) {
     const e = ofEtat(o);
+    const cad = ofCadeauTxt(o);
     return '<div class="of-l">'
       + ofMiniature(o)
       + '<div class="of-l-d"><div class="of-l-t">' + E(o.titre) + '</div>'
-      +   '<div class="of-l-p">' + E(ofPeriode(o)) + ' · ' + E(ofLienCourt(o)) + '</div></div>'
+      +   '<div class="of-l-p">' + E(ofPeriode(o)) + ' · ' + E(ofLienCourt(o))
+      +     (cad ? ' · <button type="button" class="of-cad-b" onclick="ofCadeauxVoir(\'' + E(o.code) + '\')">🎁 ' + E(cad) + '</button>' : '')
+      +   '</div></div>'
       + '<span class="of-badge ' + e.cls + '">' + E(e.mot) + '</span>'
       + '<div class="of-l-n">' + (o.vues || 0) + '</div>'
       + (ofRedacteur
@@ -237,6 +247,20 @@
       +       'placeholder="Offre valable le vendredi 16 octobre 2026, dans la limite des stocks disponibles. Hors medicaments.">'
       +       E(o.mentions || '') + '</textarea>'
       +     '<div class="of-aide">C’est ici que se lit l’astérisque de l’affiche.</div></div>'
+      // LE CADEAU. Un nombre à zéro, et l'option n'existe pas sur la page ; au-
+      // dessus, le patient lit « Réservez votre cadeau ! » sous l'affiche, et
+      // chaque réservation décompte un cadeau jusqu'à épuisement.
+      +   '<div class="of-cadeau"><div class="of-cadeau-t">Option cadeau</div>'
+      +     '<div class="of-2"><div class="fg"><label>Nombre de cadeaux</label>'
+      +       '<input class="inp" type="number" inputmode="numeric" min="0" max="9999" id="of-cadeau-stock" value="'
+      +         E(String(o.cadeau_stock || 0)) + '"></div>'
+      +       '<div class="fg"><label>Le cadeau</label>'
+      +       '<input class="inp" id="of-cadeau-lib" maxlength="120" value="' + E(o.cadeau_libelle || '') + '" '
+      +         'placeholder="Une trousse de voyage offerte"></div></div>'
+      +     '<div class="of-aide">0 = pas de cadeau. Le patient réserve avec son nom et son téléphone ; '
+      +       'à la fin du stock, l’option disparaît de la page.'
+      +       ((o.cadeaux_pris || 0) ? ' Déjà <b>' + o.cadeaux_pris + '</b> réservé' + (o.cadeaux_pris > 1 ? 's' : '') + '.' : '')
+      +     '</div></div>'
       +   (ofRedacteur
           ? '<label class="of-chk"><input type="checkbox" id="of-veille"' + (o.veille ? ' checked' : '') + '>'
             + '<span>C’est l’image de <b>veille</b> — celle qu’on montre quand aucune offre n’est en cours. '
@@ -261,6 +285,7 @@
       +   (ofRedacteur ? 'Nouvelle affiche' : 'Proposer une opération') + '</button>'
       + '</div><div class="cb">' + ofCarteCourante() + '</div></div>'
       + ofForm()
+      + '<div id="of-cadeaux"></div>'
       + ofCarteProps()
       + (ofPubliees().length
           ? '<div class="card"><div class="ch"><span class="ct">Toutes les affiches</span>'
@@ -406,6 +431,58 @@
     }
   };
 
+  // ── LES RÉSERVATIONS DE CADEAUX ─────────────────────────────────────────
+  // Une liste à part, chargée à la demande : des noms et des numéros de
+  // patients n'ont rien à faire dans la liste des affiches qu'on rafraîchit.
+  // Les gestionnaires ne reçoivent qu'un code d'offre ou un identifiant.
+  let ofCadCode = null, ofCadListe = [];
+  window.ofCadeauxVoir = async function (code) {
+    ofCadCode = code; ofCadListe = [];
+    ofCadeauxRendre('Chargement…');
+    try {
+      const r = await fetch('/api/offres/cadeaux?code=' + encodeURIComponent(code), { cache: 'no-store' });
+      const j = await r.json();
+      if (!r.ok || !j.ok) return ofCadeauxRendre(j.error || 'Lecture impossible.');
+      ofCadListe = j.reservations || [];
+      ofCadeauxRendre();
+    } catch (e) { ofCadeauxRendre('Lecture impossible : ' + e.message); }
+  };
+  window.ofCadeauxFermer = function () { ofCadCode = null; ofCadListe = []; ofCadeauxRendre(); };
+  window.ofCadeauRemis = async function (id, remis) {
+    try {
+      const r = await fetch('/api/offres/cadeaux/remis', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id, remis: remis })
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j || !j.ok) { alert((j && j.error) || 'Enregistrement impossible.'); return; }
+      if (ofCadCode) window.ofCadeauxVoir(ofCadCode);
+    } catch (e) { alert('Enregistrement impossible : ' + e.message); }
+  };
+  function ofCadeauxRendre(msg) {
+    const h = document.getElementById('of-cadeaux'); if (!h) return;
+    if (!ofCadCode) { h.innerHTML = ''; return; }
+    const o = ofListe.find(x => x.code === ofCadCode) || {};
+    const remis = ofCadListe.filter(r => r.remis).length;
+    h.innerHTML = '<div class="card"><div class="ch"><span class="ct">🎁 Cadeaux réservés — ' + E(o.titre || ofCadCode) + '</span>'
+      + '<button class="btn bs sm" onclick="ofCadeauxFermer()">Fermer</button></div><div class="cb">'
+      + (msg ? '<div class="of-aide">' + E(msg) + '</div>'
+        : (ofCadListe.length
+            ? '<div class="of-aide" style="margin-bottom:10px">' + ofCadListe.length + ' réservation'
+              + (ofCadListe.length > 1 ? 's' : '') + ' · ' + remis + ' remis' + (remis > 1 ? '' : '')
+              + (o.cadeau_libelle ? ' · ' + E(o.cadeau_libelle) : '') + '</div>'
+              + '<div class="of-cad-l">' + ofCadListe.map(function (r) {
+                  const quand = r.cree ? new Date(r.cree).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+                  return '<div class="of-cad-r' + (r.remis ? ' remis' : '') + '">'
+                    + '<div class="of-cad-n"><b>' + E(r.nom) + '</b><span>' + E(r.tel) + ' · ' + E(quand) + '</span></div>'
+                    + (r.remis
+                        ? '<button class="btn bs sm" onclick="ofCadeauRemis(' + (+r.id) + ',false)">Remis ✓ — annuler</button>'
+                        : '<button class="btn bp sm" onclick="ofCadeauRemis(' + (+r.id) + ',true)">Marquer remis</button>')
+                    + '</div>';
+                }).join('') + '</div>'
+            : '<div class="of-aide">Aucune réservation pour le moment.</div>'))
+      + '</div></div>';
+  }
+
   function ofDire(t, mal) {
     const m = document.getElementById('of-msg');
     if (m) { m.textContent = t; m.className = 'of-msg' + (mal ? ' of-mal' : ''); }
@@ -422,8 +499,11 @@
       mentions: v('of-mentions'),
       debut: v('of-debut') || null,
       fin: v('of-fin') || null,
-      veille: !!(document.getElementById('of-veille') || {}).checked
+      veille: !!(document.getElementById('of-veille') || {}).checked,
+      cadeauStock: parseInt(v('of-cadeau-stock'), 10) || 0,
+      cadeauLibelle: v('of-cadeau-lib')
     };
+    if (corps.cadeauStock < 0 || corps.cadeauStock > 9999) return ofDire('Le nombre de cadeaux va de 0 à 9 999.', true);
     if (ofImage) {
       corps.mime = ofImage.mime; corps.data = ofImage.data;
       corps.largeur = ofImage.largeur; corps.hauteur = ofImage.hauteur;
@@ -541,6 +621,14 @@
     '.of-f .fg{margin-bottom:13px}',
     '.of-f label{display:block;font-size:.76rem;font-weight:600;color:var(--gray-700);margin-bottom:4px}',
     '.of-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}',
+    '.of-cadeau{border:1px solid var(--g-border);background:var(--g-pale);border-radius:14px;padding:12px 14px}',
+    '.of-cadeau-t{font-weight:700;color:var(--g-dark);margin-bottom:8px}',
+    '.of-cad-b{border:none;background:var(--g-pale);color:var(--g-dark);font:inherit;font-weight:700;border-radius:8px;padding:2px 8px;cursor:pointer}',
+    '.of-cad-l{display:flex;flex-direction:column;gap:8px}',
+    '.of-cad-r{display:flex;align-items:center;gap:12px;border:1px solid var(--gray-200);border-radius:12px;padding:10px 12px;background:#fff}',
+    '.of-cad-r.remis{background:var(--gray-100);opacity:.8}',
+    '.of-cad-n{flex:1;min-width:0;display:flex;flex-direction:column}',
+    '.of-cad-n span{font-size:.82rem;color:var(--gray-500)}',
     '.of-depot{display:block;border:2px dashed var(--gray-300);border-radius:12px;padding:20px;text-align:center;cursor:pointer;color:var(--gray-500);font-size:.88rem;margin-bottom:13px}',
     '.of-depot:hover{border-color:var(--g-mid);color:var(--g-dark)}',
     '.of-depot input{display:none}',

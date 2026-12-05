@@ -37,7 +37,8 @@ const MAX_OCTETS = 4 * 1024 * 1024;
 const CODE_MAX = 32;
 // Réservés : ce sont des segments d'adresse du module lui-même. Un code qui
 // s'appellerait « i » rendrait /offre/i/xxx ambigu.
-const RESERVES = { i: 1, img: 1, image: 1, api: 1, offre: 1, offres: 1 };
+const RESERVES = { i: 1, img: 1, image: 1, api: 1, offre: 1, offres: 1, cadeau: 1 };
+const CADEAU_MAX = 9999;
 
 const OFFICINE = {
   nom: 'Pharmacie du Centre',
@@ -79,6 +80,49 @@ function normCode(v) {
 
 function jourValide(v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); }
 
+// ── LE CADEAU ──────────────────────────────────────────────────────────────
+// Une offre peut mettre à disposition un nombre limité de cadeaux, que le
+// patient réserve depuis la page avec son nom et son téléphone. Trois choses
+// commandent tout :
+//  - le STOCK est sur l'offre, les RÉSERVATIONS dans leur propre table : un
+//    compteur décrémenté sur l'offre se battrait avec la retouche de l'offre ;
+//  - le décompte se fait dans UNE transaction, la ligne de l'offre verrouillée
+//    (FOR UPDATE) : deux patients qui touchent le dernier cadeau au même
+//    instant ne l'obtiennent pas tous les deux, même à deux conteneurs ;
+//  - un numéro réserve une fois par offre (index unique) : recharger la page
+//    ou toucher deux fois le bouton ne consomme pas deux cadeaux.
+// Le numéro est ramené à sa forme nationale (06 12… → 0612…), sinon « 06 12 »
+// et « +33 6 12 » feraient deux réservations.
+function telNorm(v) {
+  let n = String(v == null ? '' : v).replace(/[\s.\-()]/g, '');
+  if (/^\+33\d{9}$/.test(n)) n = '0' + n.slice(3);
+  else if (/^0033\d{9}$/.test(n)) n = '0' + n.slice(4);
+  return /^0[1-9]\d{8}$/.test(n) ? n : null;
+}
+function nomPropre(v) {
+  const s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+  return (s.length >= 2 && s.length <= 80) ? s : null;
+}
+function stockCadeau(v) {
+  const n = parseInt(v, 10);
+  return (isFinite(n) && n > 0) ? Math.min(n, CADEAU_MAX) : 0;
+}
+function cadeauxRestants(o) {
+  if (!o) return 0;
+  const st = parseInt(o.cadeau_stock, 10) || 0, pris = parseInt(o.cadeaux_pris, 10) || 0;
+  return Math.max(0, st - pris);
+}
+// Ce que la page dit après une réservation. Le résultat voyage dans l'adresse
+// (?cadeau=ok), jamais le nom ni le numéro : une adresse se partage, s'affiche
+// dans l'historique, et part dans les journaux du serveur.
+const CADEAU_MOTS = {
+  ok: 'C’est réservé ! Votre cadeau vous attend à la pharmacie.',
+  deja: 'Ce numéro a déjà réservé un cadeau pour cette offre.',
+  epuise: 'Victime de son succès : il n’y a plus de cadeau disponible.',
+  invalide: 'Vérifiez votre nom et votre numéro de téléphone.',
+  indisponible: 'La réservation n’a pas pu aboutir. Réessayez dans un instant, ou appelez-nous.'
+};
+
 // Les dates sont des chaînes « AAAA-MM-JJ » : elles se comparent telles quelles,
 // sans fuseau et sans objet Date. `fin` est le DERNIER JOUR INCLUS — « jusqu'au
 // 16 » veut dire que le 16 au soir l'offre tient encore.
@@ -101,16 +145,18 @@ function laVeille(liste) {
 // CE QUE MONTRE L'ADRESSE GÉNÉRALE. S'il y a plusieurs opérations en cours —
 // ça arrive, deux laboratoires la même semaine — on montre celle qui se termine
 // le plus tôt : c'est la plus urgente, et c'est celle qu'on perdrait.
-function choisir(liste, jour) {
+function enCoursTriees(liste, jour) {
   const j = jour || jourParis();
-  const vivantes = (liste || [])
+  return (liste || [])
     .filter((o) => o && !o.veille && enCours(o, j))
     .sort((a, b) => {
       const fa = a.fin || '9999-99-99', fb = b.fin || '9999-99-99';
       if (fa !== fb) return fa < fb ? -1 : 1;
       return String(b.cree || '') < String(a.cree || '') ? -1 : 1;
     });
-  return vivantes[0] || laVeille(liste);
+}
+function choisir(liste, jour) {
+  return enCoursTriees(liste, jour)[0] || laVeille(liste);
 }
 
 // ── LA PAGE ────────────────────────────────────────────────────────────────
@@ -149,9 +195,27 @@ body{font-family:'Schibsted Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI'
 .bp{background:#348466;color:#fff}
 .bs{background:#F8F5F4;color:#25282A;border:1px solid #E9E2E1}
 footer{text-align:center;color:#71787A;font-size:.72rem;margin-top:18px;line-height:1.6}
+.offre + .offre{margin-top:26px}
+.titre-liste{font-size:.8rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#348466;margin:4px 4px 12px}
+.cadeau{margin-top:12px;background:#fff;border:2px solid #348466;border-radius:16px;padding:18px}
+.cadeau h2{font-size:1.15rem;color:#348466;margin-bottom:2px}
+.cadeau .lib{color:#25282A;font-size:.95rem}
+.cadeau .reste{color:#B04A74;font-size:.82rem;font-weight:700;margin-top:2px}
+.cadeau form{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.cadeau label{display:flex;flex-direction:column;gap:4px;font-size:.82rem;font-weight:600;color:#71787A}
+.cadeau input{font:inherit;font-size:1rem;padding:12px 13px;border:1px solid #D9D2D1;border-radius:10px;
+  background:#fff;color:#25282A;width:100%}
+.cadeau button{font:inherit;font-size:1rem;font-weight:700;padding:14px;border:none;border-radius:10px;
+  background:#348466;color:#fff;cursor:pointer}
+.cadeau .pot{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.cadeau .petit{color:#71787A;font-size:.74rem;margin-top:10px;line-height:1.5}
+.cadeau .msg{margin-top:12px;border-radius:10px;padding:11px 13px;font-size:.9rem;font-weight:600}
+.cadeau .msg.ok{background:#E6F1EB;color:#24694F}
+.cadeau .msg.ko{background:#FAEAF1;color:#B04A74}
 @media(prefers-color-scheme:dark){
   body{background:#1b1d1e;color:#ECEFEE}
-  .veille,.officine{background:#232626;border-color:#333736}
+  .veille,.officine,.cadeau{background:#232626;border-color:#333736}
+  .cadeau input{background:#1b1d1e;color:#ECEFEE;border-color:#333736}
   .veille h2{color:#ECEFEE}.bs{background:#232626;color:#ECEFEE;border-color:#333736}
   .officine .ou,.veille p,.mentions,footer{color:#9AA3A0}
 }`;
@@ -190,8 +254,51 @@ function urlImage(base, o) {
   return base + '/offre/i/' + encodeURIComponent(o.code) + '?v=' + encodeURIComponent(String(o.empreinte || '').slice(0, 12));
 }
 
+// Le bloc cadeau d'une offre : le formulaire tant qu'il en reste, le message
+// d'une réservation qui vient d'être faite. Aucun JavaScript : un formulaire
+// HTML ordinaire, envoyé au serveur, qui répond en redirigeant vers la page.
+function blocCadeau(o, msg) {
+  if (!o || o.veille) return '';
+  const reste = cadeauxRestants(o);
+  const mot = (msg && msg.code === o.code && CADEAU_MOTS[msg.etat]) ? msg.etat : null;
+  if (!reste && !mot) return '';
+  const lib = String(o.cadeau_libelle || '').trim();
+  const ancre = 'cadeau-' + o.code;
+  const message = mot
+    ? '<p class="msg ' + (mot === 'ok' ? 'ok' : 'ko') + '" role="status">' + E(CADEAU_MOTS[mot]) + '</p>' : '';
+  // Réservation faite : on dit merci, on ne repropose pas le formulaire.
+  if (mot === 'ok' || !reste) {
+    return '<section class="cadeau" id="' + E(ancre) + '"><h2>Votre cadeau</h2>'
+      + (lib ? '<p class="lib">' + E(lib) + '</p>' : '') + message + '</section>';
+  }
+  return '<section class="cadeau" id="' + E(ancre) + '">'
+    + '<h2>Réservez votre cadeau !</h2>'
+    + (lib ? '<p class="lib">' + E(lib) + '</p>' : '')
+    + '<p class="reste">' + (reste === 1 ? 'Plus qu’un seul cadeau' : 'Plus que ' + reste + ' cadeaux') + '</p>'
+    + message
+    + '<form method="post" action="/offre/cadeau/' + E(encodeURIComponent(o.code)) + '">'
+    +   '<label>Nom et prénom<input name="nom" required maxlength="80" autocomplete="name"></label>'
+    +   '<label>Téléphone<input name="tel" type="tel" required maxlength="20" inputmode="tel" autocomplete="tel"></label>'
+    // Le champ « site » est un piège à robots : invisible pour un humain, rempli
+    // par un formulaire automatique. Rempli, la réservation n'est pas comptée.
+    +   '<input class="pot" name="site" tabindex="-1" autocomplete="off" aria-hidden="true">'
+    +   '<button type="submit">Réserver mon cadeau</button>'
+    + '</form>'
+    + '<p class="petit">Votre nom et votre numéro servent uniquement à préparer votre cadeau. '
+    + 'Une réservation par numéro, dans la limite du stock.</p>'
+    + '</section>';
+}
+function blocOffre(o, base) {
+  return '<div class="offre"><img class="affiche" src="' + E(urlImage(base, o)) + '" alt="' + E(o.titre || '') + '"'
+    + (o.largeur && o.hauteur ? ' width="' + o.largeur + '" height="' + o.hauteur + '"' : '')
+    + ' loading="lazy">'
+    + (o.mentions && !o.veille ? '<p class="mentions">' + E(o.mentions) + '</p>' : '')
+    + '</div>';
+}
+
 function pageHtml(o, opts) {
   const d = opts || {};
+  const autres = (Array.isArray(d.autres) ? d.autres : []).filter((x) => x && !x.veille && (!o || x.code !== o.code));
   const base = d.base || '';
   const url = base + (d.code ? '/offre/' + encodeURIComponent(d.code) : '/offre');
   const titre = (o && o.titre) || 'Pharmacie du Centre';
@@ -218,6 +325,14 @@ function pageHtml(o, opts) {
   const mentions = (o && o.mentions && !o.veille)
     ? '<p class="mentions">' + E(o.mentions) + '</p>' : '';
 
+  // TOUTES LES OFFRES EN COURS. Le lien en montrait une seule — la plus
+  // urgente, ou celle du SMS — et le patient ignorait les autres opérations
+  // de la semaine. Celle du lien vient d'abord, les autres suivent.
+  const suite = autres.length
+    ? '<p class="titre-liste">' + (autres.length === 1 ? 'Une autre offre en cours' : autres.length + ' autres offres en cours') + '</p>'
+      + autres.map((x) => blocOffre(x, base) + blocCadeau(x, d.cadeau)).join('')
+    : '';
+
   const itineraire = 'https://www.google.com/maps/search/?api=1&query='
     + encodeURIComponent(OFFICINE.nom + ', ' + OFFICINE.adresse + ', ' + OFFICINE.cp + ' ' + OFFICINE.ville);
 
@@ -239,7 +354,8 @@ function pageHtml(o, opts) {
          + '<meta property="og:image:alt" content="' + E(titre) + '">' : '')
     + '<meta name="twitter:card" content="summary_large_image">'
     + '<style>' + CSS + '</style></head><body><main class="w">'
-    + corps + bandeau + mentions
+    + corps + bandeau + mentions + blocCadeau(o, d.cadeau)
+    + (suite ? '<div style="margin-top:26px">' + suite + '</div>' : '')
     + '<section class="officine"><h1>' + E(OFFICINE.nom) + '</h1>'
     + '<p class="ou">' + E(OFFICINE.adresse) + ' · ' + E(OFFICINE.cp) + ' ' + E(OFFICINE.ville) + '</p>'
     + '<div class="actions">'
@@ -255,6 +371,7 @@ module.exports = {
   TYPES, MAX_OCTETS, CODE_MAX, OFFICINE,
   normCode, jourValide, enCours, terminee, choisir, laVeille, jourParis, pageHtml, urlImage,
   diffusion, adressePublique,
+  telNorm, nomPropre, stockCadeau, cadeauxRestants, CADEAU_MOTS, enCoursTriees,
 
   /* ──────────────────────────────────────────────────────────────────────────
      Les tables. `CREATE TABLE IF NOT EXISTS` au démarrage, comme partout ici :
@@ -293,6 +410,20 @@ module.exports = {
     // pouvaient être : le DEFAULT le dit, et rien n'est à migrer.
     await db.query("ALTER TABLE app_offres ADD COLUMN IF NOT EXISTS statut TEXT NOT NULL DEFAULT 'publiee'");
     await db.query('ALTER TABLE app_offres ADD COLUMN IF NOT EXISTS propose_par TEXT');
+    // Le cadeau : un stock sur l'offre (0 = pas de cadeau), les réservations à
+    // part. Le DEFAULT dit qu'une offre d'avant n'a pas de cadeau : rien à migrer.
+    await db.query('ALTER TABLE app_offres ADD COLUMN IF NOT EXISTS cadeau_stock INTEGER NOT NULL DEFAULT 0');
+    await db.query('ALTER TABLE app_offres ADD COLUMN IF NOT EXISTS cadeau_libelle TEXT');
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS app_offres_cadeaux (
+        id    BIGSERIAL PRIMARY KEY,
+        code  TEXT NOT NULL,
+        nom   TEXT NOT NULL,
+        tel   TEXT NOT NULL,
+        cree  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        remis TIMESTAMPTZ
+      )`);
+    await db.query('CREATE UNIQUE INDEX IF NOT EXISTS app_offres_cadeaux_un ON app_offres_cadeaux (code, tel)');
   },
 
   /* ──────────────────────────────────────────────────────────────────────────
@@ -312,7 +443,9 @@ module.exports = {
       // sortir d'ici : ni à l'adresse générale, ni à son adresse nommée, même
       // devinée.
       const r = await db.query(
-        `SELECT code, titre, mentions, empreinte, largeur, hauteur, debut, fin, veille, cree
+        `SELECT code, titre, mentions, empreinte, largeur, hauteur, debut, fin, veille, cree,
+                cadeau_stock, cadeau_libelle,
+                (SELECT COUNT(*)::int FROM app_offres_cadeaux c WHERE c.code = app_offres.code) AS cadeaux_pris
            FROM app_offres WHERE statut = 'publiee'`);
       return r.rows || [];
     };
@@ -349,18 +482,24 @@ module.exports = {
         const liste = await toutes();
         const j = jourParis();
         let o = null, fini = false;
+        // Toutes les offres en cours ; celle du lien d'abord, si elle tient
+        // encore. Une offre terminée cède la place aux autres en cours, et à la
+        // veille seulement quand il n'y en a plus aucune.
+        let ordre = enCoursTriees(liste, j);
         if (demande) {
           const cible = liste.find((x) => x.code === demande);
-          if (cible && enCours(cible, j)) o = cible;
-          else { o = laVeille(liste); fini = terminee(cible, j); }
-        } else {
-          o = choisir(liste, j);
+          if (cible && enCours(cible, j) && !cible.veille) ordre = [cible].concat(ordre.filter((x) => x.code !== demande));
+          else fini = terminee(cible, j);
         }
+        o = ordre[0] || laVeille(liste);
+        const autres = ordre.slice(1);
+        const etat = String(req.query.cadeau || '');
+        const cadeau = (demande && CADEAU_MOTS[etat]) ? { code: demande, etat: etat } : null;
         // Jamais de cache sur la page : une affiche remplacée à 9 h doit être
         // la bonne à 9 h 01, y compris pour qui a déjà ouvert le lien.
         res.set('Cache-Control', 'no-store');
         res.set('X-Content-Type-Options', 'nosniff');
-        res.type('html').send(pageHtml(o, { base: origine(req), code: demande, terminee: fini }));
+        res.type('html').send(pageHtml(o, { base: origine(req), code: demande, terminee: fini, autres: autres, cadeau: cadeau }));
         // Le compteur vient APRÈS la réponse, et il ne retient rien d'autre
         // qu'un nombre : ni adresse, ni cookie, ni horaire. Il répond à une
         // seule question — « le SMS a-t-il été ouvert ? »
@@ -375,6 +514,51 @@ module.exports = {
     };
     app.get('/offre', frein, page);
     app.get('/offre/:code', frein, page);
+
+    // ── RÉSERVER UN CADEAU ─────────────────────────────────────────────────
+    // Un formulaire HTML ordinaire (la page n'a pas de script). On répond en
+    // redirigeant vers la page de l'offre (303 : POST puis GET), pour qu'un
+    // rechargement ne renvoie pas le formulaire.
+    const freinCadeau = typeof d.freinCadeau === 'function' ? d.freinCadeau : frein;
+    const formulaire = require('express').urlencoded({ extended: false, limit: '4kb' });
+    app.post('/offre/cadeau/:code', freinCadeau, formulaire, async (req, res) => {
+      const code = normCode(req.params.code);
+      if (!code) return res.redirect(303, '/offre');
+      const retour = (etat) => res.redirect(303, '/offre/' + encodeURIComponent(code)
+        + '?cadeau=' + etat + '#cadeau-' + encodeURIComponent(code));
+      const b = req.body || {};
+      if (b.site) return retour('ok');              // un robot : on fait comme si, sans rien compter
+      const nom = nomPropre(b.nom), tel = telNorm(b.tel);
+      if (!nom || !tel) return retour('invalide');
+      const db = base();
+      if (!db || typeof db.connect !== 'function') return retour('indisponible');
+      let cl = null;
+      try {
+        cl = await db.connect();
+        await cl.query('BEGIN');
+        // La ligne de l'offre est VERROUILLÉE jusqu'au COMMIT : deux
+        // réservations simultanées passent l'une après l'autre.
+        const o = (await cl.query(
+          "SELECT cadeau_stock, debut, fin, veille FROM app_offres WHERE code = $1 AND statut = 'publiee' FOR UPDATE",
+          [code])).rows[0];
+        if (!o || o.veille || !enCours(o) || !(parseInt(o.cadeau_stock, 10) > 0)) {
+          await cl.query('ROLLBACK'); return retour('epuise');
+        }
+        const pris = parseInt((await cl.query(
+          'SELECT COUNT(*)::int AS n FROM app_offres_cadeaux WHERE code = $1', [code])).rows[0].n, 10) || 0;
+        if (pris >= parseInt(o.cadeau_stock, 10)) { await cl.query('ROLLBACK'); return retour('epuise'); }
+        const ins = await cl.query(
+          'INSERT INTO app_offres_cadeaux (code, nom, tel) VALUES ($1, $2, $3) ON CONFLICT (code, tel) DO NOTHING',
+          [code, nom, tel]);
+        await cl.query('COMMIT');
+        return retour(ins.rowCount ? 'ok' : 'deja');
+      } catch (e) {
+        if (cl) { try { await cl.query('ROLLBACK'); } catch (_) {} }
+        // Le journal dit qu'une réservation a échoué, jamais pour qui.
+        console.error('  🎁 Réservation de cadeau impossible :', e.message);
+        return retour('indisponible');
+      } finally { if (cl) cl.release(); }
+    });
   },
 
   /* ──────────────────────────────────────────────────────────────────────────
@@ -405,7 +589,9 @@ module.exports = {
         // pèse mille fois ce que pèsent ses métadonnées.
         const r = await db().query(
           `SELECT code, titre, mentions, mime, taille, empreinte, largeur, hauteur,
-                  debut, fin, veille, vues, par, statut, propose_par, cree, maj
+                  debut, fin, veille, vues, par, statut, propose_par, cree, maj,
+                  cadeau_stock, cadeau_libelle,
+                  (SELECT COUNT(*)::int FROM app_offres_cadeaux c WHERE c.code = app_offres.code) AS cadeaux_pris
              FROM app_offres ORDER BY veille, cree DESC`);
         const peut = (typeof d.estAdmin === 'function') ? await d.estAdmin(uid) : false;
         const repli = (typeof d.basePatients === 'function') ? d.basePatients() : null;
@@ -444,6 +630,8 @@ module.exports = {
           return res.status(400).json({ ok: false, error: 'La fin précède le début.' });
         }
         const veille = b.veille === true;
+        const cadeauStock = veille ? 0 : stockCadeau(b.cadeauStock);
+        const cadeauLibelle = cadeauStock ? (String(b.cadeauLibelle || '').trim().slice(0, 120) || null) : null;
 
         // L'image est facultative à la MODIFICATION : corriger une date ne doit
         // pas obliger à redéposer l'affiche.
@@ -507,11 +695,11 @@ module.exports = {
           // dans un COALESCE laisse PostgreSQL deviner son type, et il échoue
           // parfois à le faire — « could not determine data type of parameter ».
           // Corriger une date ne doit pas dépendre d'une inférence.
-          const champs = [code, titre, mentions, debut, fin, veille, moi];
+          const champs = [code, titre, mentions, debut, fin, veille, moi, cadeauStock, cadeauLibelle];
           let sql = `UPDATE app_offres SET titre=$2, mentions=$3, debut=$4, fin=$5,
-                            veille=$6, par=$7, maj=NOW()`;
+                            veille=$6, par=$7, cadeau_stock=$8, cadeau_libelle=$9, maj=NOW()`;
           if (img) {
-            sql += `, mime=$8, octets=$9, taille=$10, empreinte=$11, largeur=$12, hauteur=$13`;
+            sql += `, mime=$10, octets=$11, taille=$12, empreinte=$13, largeur=$14, hauteur=$15`;
             champs.push(img.mime, img.octets, img.octets.length, img.empreinte,
                         img.largeur, img.hauteur);
           }
@@ -519,15 +707,16 @@ module.exports = {
         } else {
           await db().query(
             `INSERT INTO app_offres (code,titre,mentions,mime,octets,taille,empreinte,
-                                     largeur,hauteur,debut,fin,veille,par,statut,propose_par)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+                                     largeur,hauteur,debut,fin,veille,par,statut,propose_par,
+                                     cadeau_stock,cadeau_libelle)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
             [code, titre, mentions,
              img ? img.mime : '', img ? img.octets : Buffer.alloc(0),
              img ? img.octets.length : 0, img ? img.empreinte : '',
              img ? img.largeur : null, img ? img.hauteur : null,
              debut, fin, veille, moi,
              proposition ? 'proposition' : 'publiee',
-             proposition ? moi : null]);
+             proposition ? moi : null, cadeauStock, cadeauLibelle]);
         }
         res.json({ ok: true, code });
       } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
@@ -577,7 +766,38 @@ module.exports = {
           }
         }
         const r = await db().query('DELETE FROM app_offres WHERE code = $1', [code]);
+        // Les réservations partent avec l'offre : des noms et des numéros de
+        // patients n'ont pas à survivre à l'opération qui les a recueillis.
+        await db().query('DELETE FROM app_offres_cadeaux WHERE code = $1', [code]);
         res.json({ ok: true, supprime: r.rowCount > 0 });
+      } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+    });
+
+    // ── LES RÉSERVATIONS DE CADEAUX ─────────────────────────────────────────
+    // Lues par toute l'équipe (c'est le comptoir qui remet le cadeau), jamais
+    // servies hors session. « Remis » se coche quand le patient est passé.
+    app.get('/api/offres/cadeaux', async (req, res) => {
+      try {
+        const moi = await session(req, res); if (!moi) return;
+        if (!db()) return res.status(503).json({ ok: false, error: 'base indisponible' });
+        const code = normCode(req.query.code);
+        if (!code) return res.status(400).json({ ok: false, error: 'offre inconnue' });
+        const r = await db().query(
+          'SELECT id, nom, tel, cree, remis FROM app_offres_cadeaux WHERE code = $1 ORDER BY cree', [code]);
+        res.set('Cache-Control', 'no-store');
+        res.json({ ok: true, code, reservations: r.rows || [] });
+      } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+    });
+    app.post('/api/offres/cadeaux/remis', async (req, res) => {
+      try {
+        const moi = await session(req, res); if (!moi) return;
+        if (!db()) return res.status(503).json({ ok: false, error: 'base indisponible' });
+        const id = parseInt((req.body || {}).id, 10);
+        if (!(id > 0)) return res.status(400).json({ ok: false, error: 'réservation inconnue' });
+        const remis = (req.body || {}).remis !== false;
+        const r = await db().query(
+          'UPDATE app_offres_cadeaux SET remis = ' + (remis ? 'NOW()' : 'NULL') + ' WHERE id = $1', [id]);
+        res.json({ ok: true, maj: r.rowCount > 0 });
       } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
     });
   }

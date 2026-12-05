@@ -53,17 +53,19 @@ function fausseBase(lignes) {
         T.push({ code: p[0], titre: p[1], mentions: p[2], mime: p[3], octets: p[4],
                  taille: p[5], empreinte: p[6], largeur: p[7], hauteur: p[8],
                  debut: p[9], fin: p[10], veille: p[11], par: p[12],
-                 statut: p[13] || 'publiee', propose_par: p[14] || null, vues: 0 });
+                 statut: p[13] || 'publiee', propose_par: p[14] || null, vues: 0,
+                 cadeau_stock: p[15] || 0, cadeau_libelle: p[16] || null });
         return { rows: [], rowCount: 1 };
       }
       if (/^UPDATE app_offres SET titre/i.test(q)) {
         const o = T.find(x => x.code === p[0]);
         // Ordre des paramètres : code, titre, mentions, debut, fin, veille, par,
-        // puis l'image SEULEMENT si elle accompagne (mime, octets, taille,
-        // empreinte, largeur, hauteur).
+        // stock et libellé du cadeau, puis l'image SEULEMENT si elle accompagne
+        // (mime, octets, taille, empreinte, largeur, hauteur).
         if (o) { o.titre = p[1]; o.mentions = p[2]; o.debut = p[3]; o.fin = p[4]; o.veille = p[5];
-                 if (p.length > 7) { o.mime = p[7]; o.octets = p[8]; o.taille = p[9];
-                                     o.empreinte = p[10]; o.largeur = p[11]; o.hauteur = p[12]; } }
+                 o.cadeau_stock = p[7]; o.cadeau_libelle = p[8];
+                 if (p.length > 9) { o.mime = p[9]; o.octets = p[10]; o.taille = p[11];
+                                     o.empreinte = p[12]; o.largeur = p[13]; o.hauteur = p[14]; } }
         return { rows: [], rowCount: o ? 1 : 0 };
       }
       if (/^UPDATE app_offres SET statut/i.test(q)) {

@@ -70,7 +70,12 @@ commandes.installerCourrier(app, { getDb: () => db });
 const freinOffre = securite.limiteur('Page offre',
   [{ fenetreMs: 60 * 1000, max: 120 }, { fenetreMs: 3600 * 1000, max: 1200 }],
   (req) => String(req.headers['x-forwarded-for'] || req.ip || '?').split(',')[0].trim());
-offres.publiques(app, { getDb: () => db, frein: freinOffre });
+// Réserver un cadeau consomme un stock : le frein est bien plus serré que pour
+// regarder l'affiche. Un foyer réserve deux ou trois cadeaux, pas trente.
+const freinCadeau = securite.limiteur('Cadeau offre',
+  [{ fenetreMs: 10 * 60 * 1000, max: 8 }, { fenetreMs: 24 * 3600 * 1000, max: 30 }],
+  (req) => String(req.headers['x-forwarded-for'] || req.ip || '?').split(',')[0].trim());
+offres.publiques(app, { getDb: () => db, frein: freinOffre, freinCadeau: freinCadeau });
 
 // Depot d'ordonnance par les patients. Comme les accuses Brevo : un patient n'a
 // pas de session, sa route est donc montee AVANT le portail. Elle a son propre
