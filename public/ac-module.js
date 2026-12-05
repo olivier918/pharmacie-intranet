@@ -161,26 +161,18 @@
   .ac-anniv-n{font-size:1.15rem;font-weight:800;color:#880E4F;margin-bottom:2px}
   .ac-anniv-d{font-size:.82rem;color:#AD1457}
   .ac-fete{font-size:1.7rem;line-height:1}
-  .ac-mom-piste{display:flex;gap:12px;overflow-x:auto;scroll-behavior:smooth;padding:2px 2px 8px;scroll-snap-type:x mandatory}
-  /* Les cartes s'etirent deja a la hauteur de la plus haute (la piste est un
-     flex). En les faisant colonnes, le bloc de texte peut grandir et le
-     bouton « J'aime » tomber en bas : il se retrouve alors A LA MEME
-     HAUTEUR sur toutes les cartes, quelle que soit la longueur du texte.
-     Un bouton qui se deplace d'une carte a l'autre se cherche a chaque
-     fois ; un bouton qui ne bouge pas s'apprend une seule fois. */
-  .ac-mom{flex:0 0 232px;scroll-snap-align:start;border:1px solid var(--gray-200);border-radius:12px;overflow:hidden;background:var(--gray-100);display:flex;flex-direction:column}
-  .ac-mom-img{height:120px;flex:none;background-size:cover;background-position:center}
-  .ac-mom-anniv{border-color:#F48FB1}
-  .ac-mom-anniv .ac-mom-txt{background:#FCE4EC}
-  .ac-mom-anniv .ac-mom-t{color:#880E4F}
-  .ac-mom-anniv .ac-mom-s{color:#AD1457;font-style:normal;font-weight:600}
-  .ac-mom-anniv.cejour{border-color:#E91E63;box-shadow:0 0 0 2px rgba(233,30,99,.18)}
-  .ac-mom-anniv.passe{opacity:.5}
-  .ac-gateau{display:flex;align-items:center;justify-content:center;font-size:2.6rem;background:linear-gradient(135deg,#FCE4EC 0%,#F8BBD0 100%)}
-  .ac-mom-txt{padding:9px 11px;flex:1;display:flex;flex-direction:column}
-  .ac-mom-t{font-weight:700;font-size:.83rem;color:var(--gray-900);line-height:1.3}
-  .ac-mom-s{font-size:.78rem;color:var(--gray-700);font-style:italic;margin-top:3px;line-height:1.35}
-  .ac-mom-m{font-size:.7rem;color:var(--gray-500);margin-top:auto;padding-top:8px;display:flex;align-items:center;gap:7px}
+  /* Plus de carrousel : on ne lisait que la premiere carte, les suivantes
+     attendaient un glissement que personne ne faisait. Anniversaires et
+     publications prennent le format des annonces, l'un sous l'autre. */
+  .ac-anx-g.photo{background-size:cover}
+  .ac-anx-g.ac-gateau{display:flex;align-items:center;justify-content:center;font-size:3rem;
+    background:linear-gradient(135deg,#FCE4EC 0%,#F8BBD0 100%)}
+  .ac-anx.anniv.cejour{border-color:#E91E63;box-shadow:0 0 0 2px rgba(233,30,99,.16)}
+  .ac-anx.anniv .ac-anx-h{color:#880E4F}
+  .ac-anx-a{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+  .ac-ann:empty{display:none}
+  .ac-fil{display:flex;flex-direction:column;gap:12px}
+  .ac-fil .ac-anx-g{width:180px}
   /* « J'aime ». C'était un ♡ gris de 0,72 rem, sans bord ni fond, coincé
      entre le nom de l'auteur et deux icônes qui portaient la même classe.
      Rien ne disait qu'on pouvait cliquer, et personne ne cliquait.
@@ -188,8 +180,7 @@
      carte fait 232 px, il n'y avait pas la place à côté du nom), la forme
      d'un bouton (bord, fond, coins ronds, cible de 30 px), et LE VERBE —
      une icône seule demande d'avoir déjà compris, un mot l'apprend. */
-  .ac-mom-j{margin-top:8px}
-  .ac-jaime{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-family:inherit;
+    .ac-jaime{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-family:inherit;
             border:1px solid var(--gray-200);background:#fff;border-radius:999px;
             padding:6px 14px;font-size:.8rem;font-weight:700;color:var(--gray-600);
             transition:transform .12s ease,border-color .12s ease,background .12s ease,color .12s ease}
@@ -200,9 +191,6 @@
   .ac-jaime.on{border-color:#F48FB1;background:#FCE4EC;color:#C2185B}
   .ac-coeur{cursor:pointer;border:none;background:none;font-size:.72rem;font-weight:700;color:var(--gray-500);padding:0;font-family:inherit}
   .ac-coeur.on{color:#E91E63}
-  .ac-dots{display:flex;gap:6px;justify-content:center;margin-top:4px}
-  .ac-dot{width:7px;height:7px;border-radius:50%;background:var(--gray-300);border:none;padding:0;cursor:pointer}
-  .ac-dot.on{background:var(--g-dark)}
   /* Les annonces. Une image qui bouge attire l'oeil une fois ; c'est le
      compte a rebours qui la fait relire chaque matin. Le GIF est pose en
      « contain » sur le fond de la charte : en « cover », il serait rogne en haut
@@ -228,7 +216,7 @@
   .ac-anx.passe{opacity:.72}
   @media(max-width:700px){
     .ac-anx{flex-direction:column}
-    .ac-anx-g{width:100%;height:124px;border-right:none;border-bottom:1px solid var(--gray-200)}
+    .ac-anx-g,.ac-fil .ac-anx-g{width:100%;height:124px;border-right:none;border-bottom:1px solid var(--gray-200)}
   }
   .ac-alertes{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
   .ac-al{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--gray-200);border-radius:11px;padding:9px 14px;font-size:.85rem;font-weight:600;color:var(--gray-700);cursor:pointer;font-family:inherit}
@@ -326,13 +314,13 @@
   </div>
 
   <div class="ac-ann" id="ac-ann"></div>
+  <div class="ac-ann" id="ac-anniv"></div>
 
   <div class="ac-card">
     <div class="ac-h"><svg class="ico"><use href="#ic-amical"></use></svg> Quoi de neuf ?
       <span class="ac-n" id="ac-mom-n">0</span></div>
     <div class="ac-b">
-      <div class="ac-mom-piste" id="ac-mom-piste"></div>
-      <div class="ac-dots" id="ac-mom-dots"></div>
+      <div class="ac-fil" id="ac-mom-fil"></div>
     </div>
     <div class="ac-lien"><button onclick="acFormMoment()">+ Partager quelque chose</button></div>
   </div>
@@ -583,118 +571,127 @@
       .sort((a, b) => (b.ts || 0) - (a.ts || 0))
       .slice(0, AC_MOMENT_MAX);
   }
-  function acCleAnniv(s, n) { return s.id + '-' + n.getFullYear() + '-' + s.anniv; }
+  // La cle porte l'annee de l'ANNIVERSAIRE, pas celle du jour : le 28 decembre,
+  // celui du 3 janvier est deja annonce, et son image doit rester la sienne
+  // une fois l'annee changee.
+  function acCleAnniv(s, annee) { return s.id + '-' + annee + '-' + s.anniv; }
   function acImageAnniv(cle) {
     const m = acMoments().find(x => x && x.type === 'anniv' && x.cle === cle);
     return m || null;
   }
-  // Les anniversaires du mois, aujourd'hui d'abord.
+  // Fenetre glissante plutot que « le mois » : un bandeau par personne prend de
+  // la place, et le 30 novembre on veut deja voir l'anniversaire du 2 decembre.
+  const AC_ANNIV_AVANT = 14, AC_ANNIV_APRES = 2;
   function acCartesAnniv(n) {
-    const mois = pad(n.getMonth() + 1), auj = acMoisJour(n);
+    const auj = new Date(n.getFullYear(), n.getMonth(), n.getDate());
     return acStaff()
-      .filter(s => s.anniv && String(s.anniv).slice(0, 2) === mois)
-      .sort((a, b) => String(a.anniv).localeCompare(String(b.anniv)))
+      .filter(s => s.anniv && /^\d{2}-\d{2}$/.test(String(s.anniv)))
       .map(function (s) {
-        const cle = acCleAnniv(s, n);
+        const mm = +String(s.anniv).slice(0, 2), jj = +String(s.anniv).slice(3);
+        // L'occurrence la plus proche : l'an dernier, cette annee ou l'an prochain.
+        let best = null;
+        [-1, 0, 1].forEach(function (k) {
+          const d = new Date(auj.getFullYear() + k, mm - 1, jj);
+          const j = Math.round((d - auj) / 86400000);
+          if (best === null || Math.abs(j) < Math.abs(best.j)) best = { d: d, j: j };
+        });
+        return { s: s, d: best.d, j: best.j };
+      })
+      .filter(x => x.j <= AC_ANNIV_AVANT && x.j >= -AC_ANNIV_APRES)
+      .sort((p, q) => (p.j < 0 ? 1000 - p.j : p.j) - (q.j < 0 ? 1000 - q.j : q.j))
+      .map(function (x) {
+        const cle = acCleAnniv(x.s, x.d.getFullYear());
         const att = acImageAnniv(cle);
         return {
-          anniv: true, cle: cle, staff: s, jour: +String(s.anniv).slice(3),
-          cejour: s.anniv === auj, passe: String(s.anniv) < auj,
+          anniv: true, cle: cle, staff: x.s, j: x.j, date: x.d,
+          cejour: x.j === 0, passe: x.j < 0,
           image: att ? acUrlImage(att) : null, attId: att ? att.id : null,
           likes: att ? (att.likes || []) : []
         };
       });
   }
-  function acFil(n) {
-    const a = acCartesAnniv(n);
-    // Aujourd'hui passe devant, puis ce que l'equipe a publie, puis le reste
-    // du mois : le plus opportun d'abord, sans enterrer les publications.
-    return a.filter(x => x.cejour)
-      .concat(acVivants())
-      .concat(a.filter(x => !x.cejour));
+  function acReboursAnniv(j) {
+    if (j === -1) return 'Hier';
+    if (j < 0) return 'Il y a ' + (-j) + ' jours';
+    return acCompteARebours(j);
+  }
+
+  function acRendAnniversaires() {
+    const el = document.getElementById('ac-anniv'); if (!el) return;
+    const n = new Date(), u = acUser();
+    el.innerHTML = acCartesAnniv(n).map(a => acBandeauAnniv(a, u)).join('');
   }
 
   function acRendMoments() {
-    const el = document.getElementById('ac-mom-piste'); if (!el) return;
-    const l = acFil(new Date()), u = acUser();
+    acRendAnniversaires();
+    const el = document.getElementById('ac-mom-fil'); if (!el) return;
+    const l = acVivants(), u = acUser();
     document.getElementById('ac-mom-n').textContent = l.length;
-    if (!l.length) {
-      el.innerHTML = '<div class="ac-vide" style="flex:1">Rien de neuf cette semaine. À vous de commencer.</div>';
-      document.getElementById('ac-mom-dots').innerHTML = '';
-      return;
-    }
-    el.innerHTML = l.map(m => m.anniv ? acCarteAnniv(m, u) : acCarteMoment(m, u)).join('');
-    document.getElementById('ac-mom-dots').innerHTML = l.length > 1
-      ? l.map((m, i) => '<button class="ac-dot' + (i === 0 ? ' on' : '') + '" onclick="acGlisser(' + i + ')"></button>').join('')
-      : '';
+    el.innerHTML = l.length
+      ? l.map(m => acBandeauMoment(m, u)).join('')
+      : '<div class="ac-vide">Rien de neuf cette semaine. À vous de commencer.</div>';
   }
 
   // Le compteur n'apparait qu'a partir de 1 : « 0 » n'est pas une information,
   // c'est un decouragement. Meme regle que pour les compteurs de l'en-tete.
   function acBoutonJaime(id, aime, nb) {
-    return '<div class="ac-mom-j"><button class="ac-jaime' + (aime ? ' on' : '') + '"'
+    return '<button class="ac-jaime' + (aime ? ' on' : '') + '"'
       + ' aria-pressed="' + (aime ? 'true' : 'false') + '"'
-      + ' title="' + (aime ? 'Retirer mon j\u2019aime' : 'J\u2019aime cette publication') + '"'
+      + ' title="' + (aime ? 'Retirer mon j’aime' : 'J’aime cette publication') + '"'
       + ' onclick="acAimer(' + id + ')">'
-      + '<span class="c">' + (aime ? '\u2665' : '\u2661') + '</span>'
-      + '<span>J\u2019aime</span>'
+      + '<span class="c">' + (aime ? '♥' : '♡') + '</span>'
+      + '<span>J’aime</span>'
       + (nb ? '<span class="n">' + nb + '</span>' : '')
-      + '</button></div>';
+      + '</button>';
   }
 
-  function acCarteMoment(m, u) {
+  function acBandeauMoment(m, u) {
     const aime = !!(u && Array.isArray(m.likes) && m.likes.indexOf(u.id) >= 0);
     const nb = Array.isArray(m.likes) ? m.likes.length : 0;
     const src = acUrlImage(m);
-    return '<div class="ac-mom">'
+    const quand = m.ts ? acMaj(acDateLongue(acIso(new Date(m.ts)))) : '';
+    return '<div class="ac-anx sauge">'
       + (src
-          ? '<div class="ac-mom-img" style="background-image:url(\'' + src + '\')"></div>'
-          : '<div class="ac-mom-img" style="background:linear-gradient(135deg,var(--g-pale),#cfe3d6)"></div>')
-      + '<div class="ac-mom-txt">'
-      + (m.titre ? '<div class="ac-mom-t">' + E(m.titre) + '</div>' : '')
-      + (m.texte ? '<div class="ac-mom-s">' + E(m.texte) + '</div>' : '')
-      + '<div class="ac-mom-m"><span>' + E(m.auteurNom || acNom(m.auteur)) + '</span>'
-      + (m.majAt && m.majAt > (m.ts || 0)
-          ? '<span style="font-style:italic;opacity:.7">modifié</span>' : '')
+          ? '<div class="ac-anx-g photo" style="background-image:url(\'' + src + '\')"></div>'
+          : '<div class="ac-anx-g" style="background:linear-gradient(135deg,var(--g-pale),#cfe3d6)"></div>')
+      + '<div class="ac-anx-t">'
+      + '<div class="ac-anx-j">' + E(m.auteurNom || acNom(m.auteur))
+      +   (m.majAt && m.majAt > (m.ts || 0) ? ' · modifié' : '') + '</div>'
+      + (m.titre ? '<div class="ac-anx-h">' + E(m.titre) + '</div>' : '')
+      + (m.texte ? '<div class="ac-anx-s">' + E(m.texte) + '</div>' : '')
+      + (quand ? '<div class="ac-anx-d">' + E(quand) + '</div>' : '')
+      + '<div class="ac-anx-a">' + acBoutonJaime(m.id, aime, nb)
       // Modifier : l'AUTEUR seul. Un administrateur peut retirer une publication
       // qui n'a rien a faire la, mais pas reecrire les mots de quelqu'un d'autre.
       + (u && m.auteur === u.id
-          ? '<button class="ac-coeur" style="margin-left:auto" onclick="acFormMoment(' + m.id + ')" title="Modifier">✎</button>' : '')
+          ? '<button class="ac-coeur" style="margin-left:auto" onclick="acFormMoment(' + m.id + ')" title="Modifier">✎ Modifier</button>' : '')
       + (u && (m.auteur === u.id || acAdmin())
-          ? '<button class="ac-coeur"' + (u && m.auteur === u.id ? '' : ' style="margin-left:auto"')
-            + ' onclick="acRetirerMoment(' + m.id + ')" title="Retirer">✕</button>' : '')
-      + '</div>'
-      + acBoutonJaime(m.id, aime, nb)
-      + '</div></div>';
+          ? '<button class="ac-coeur"' + (m.auteur === u.id ? '' : ' style="margin-left:auto"')
+            + ' onclick="acRetirerMoment(' + m.id + ')" title="Retirer">✕ Retirer</button>' : '')
+      + '</div></div></div>';
   }
 
-  function acCarteAnniv(a, u) {
+  function acBandeauAnniv(a, u) {
     const aime = !!(u && a.likes.indexOf(u.id) >= 0);
-    const nb = a.likes.length;
     const s = a.staff;
-    return '<div class="ac-mom ac-mom-anniv' + (a.cejour ? ' cejour' : (a.passe ? ' passe' : '')) + '">'
+    const iso = acIso(a.date);
+    return '<div class="ac-anx rose anniv' + (a.cejour ? ' cejour' : '') + (a.passe ? ' passe' : '') + '">'
       + (a.image
-          ? '<div class="ac-mom-img" style="background-image:url(\'' + a.image + '\')"></div>'
-          : '<div class="ac-mom-img ac-gateau">🎂</div>')
-      + '<div class="ac-mom-txt">'
-      + '<div class="ac-mom-t">' + E((s.prenom || '') + ' ' + (s.nom || '')) + '</div>'
-      + '<div class="ac-mom-s">' + (a.cejour ? 'C’est aujourd’hui ! 🎉'
-          : a.jour + ' ' + MOIS_CT[new Date().getMonth()]) + '</div>'
-      + '<div class="ac-mom-m">'
-      + '<span style="opacity:.6">Anniversaire</span>'
-      + '<button class="ac-coeur" style="margin-left:auto" onclick="acFormAnniv(\'' + a.cle + '\')" title="'
+          ? '<div class="ac-anx-g photo" style="background-image:url(\'' + a.image + '\')"></div>'
+          : '<div class="ac-anx-g ac-gateau">🎂</div>')
+      + '<div class="ac-anx-t">'
+      + '<div class="ac-anx-j">Anniversaire · ' + E(acReboursAnniv(a.j)) + '</div>'
+      + '<div class="ac-anx-h">' + E(((s.prenom || '') + ' ' + (s.nom || '')).trim()) + (a.cejour ? ' 🎉' : '') + '</div>'
+      + (a.cejour ? '<div class="ac-anx-s">Pensez à le lui souhaiter !</div>' : '')
+      + '<div class="ac-anx-d">' + E(acMaj(acDateLongue(iso))) + '</div>'
+      + '<div class="ac-anx-a">'
+      + (a.attId ? acBoutonJaime(a.attId, aime, a.likes.length) : '')
+      + '<button class="ac-coeur" style="margin-left:auto" onclick="acFormAnniv(\'' + E(a.cle) + '\')" title="'
       + (a.image ? 'Changer l’image' : 'Ajouter une image ou un GIF') + '">'
-      + (a.image ? '✎' : '+ image') + '</button>'
-      + '</div>'
-      + (a.attId ? acBoutonJaime(a.attId, aime, nb) : '')
-      + '</div></div>';
+      + (a.image ? '✎ Changer l’image' : '+ Ajouter une image') + '</button>'
+      + '</div></div></div>';
   }
 
-  window.acGlisser = function (i) {
-    const p = document.getElementById('ac-mom-piste'); if (!p || !p.children.length) return;
-    p.scrollLeft = (p.children[0].offsetWidth + 12) * i;
-    [].forEach.call(document.querySelectorAll('#ac-mom-dots .ac-dot'), (d, k) => d.classList.toggle('on', k === i));
-  };
   window.acAimer = function (id) {
     const u = acUser(); if (!u) return;
     const m = acMoments().find(x => x.id === id); if (!m) return;
