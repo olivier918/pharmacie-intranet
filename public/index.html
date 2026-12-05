@@ -402,6 +402,32 @@ main{grid-area:main;padding:1.2rem;min-width:0}
 /* ── TABLE ── */
 .twrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:.85rem}
+/* ── Locations en cartes ── */
+.vue-bascule{display:inline-flex;border:1px solid var(--gray-300);border-radius:12px;overflow:hidden;background:#fff}
+.vue-bascule button{border:none;background:none;font:inherit;font-size:.86rem;font-weight:600;color:var(--gray-700);
+  padding:0 16px;min-height:40px;cursor:pointer}
+.vue-bascule button + button{border-left:1px solid var(--gray-300)}
+.vue-bascule button.on{background:var(--g-dark);color:#fff}
+.twrap.loc-en-cartes{border:none;background:none;overflow:visible}
+.loc-cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:14px}
+.loc-carte{background:#fff;border:1px solid var(--gray-200);border-radius:18px;padding:16px 18px;
+  display:flex;flex-direction:column;gap:11px;box-shadow:0 1px 2px rgba(17,40,28,.04)}
+.loc-carte.en-retard{border-color:#F3C9C2}
+.loc-c-tete{display:flex;align-items:flex-start;gap:10px}
+.loc-c-qui{flex:1;min-width:0;font-size:1.05rem}
+.loc-c-qui b{text-transform:uppercase}
+.loc-c-sous{font-size:.82rem;color:var(--gray-500);margin-top:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.loc-c-mat{font-size:.95rem;color:var(--gray-700)}
+.loc-c-mat b{color:var(--gray-900)}
+.loc-c-dates{font-size:.92rem;color:var(--gray-700);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.loc-c-caution{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 14px;
+  border-radius:20px;font:inherit;font-size:.88rem;font-weight:700}
+.loc-c-caution.attente{border:1px dashed #E39A57;background:#FFF4EA;color:#9A3D07;cursor:pointer}
+.loc-c-caution.recue{background:var(--g-pale);color:var(--g-dark)}
+.loc-c-caution.sans{background:var(--gray-100);color:var(--gray-500);font-weight:600}
+.loc-c-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:10px;border-top:1px solid var(--gray-100)}
+.loc-c-n{font-size:.68rem;font-weight:800}
+.loc-c-statut{margin-left:auto;border:1px solid var(--gray-300);border-radius:10px;padding:6px 10px;font:inherit;font-size:.86rem;min-height:42px;background:#fff}
 th{background:var(--g-pale);color:var(--g-dark);font-weight:600;padding:9px 11px;text-align:left;font-size:.74rem;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
 td{padding:8px 11px;border-bottom:1px solid var(--gray-200);vertical-align:middle}
 tr:last-child td{border-bottom:none}
@@ -1041,16 +1067,20 @@ tr:hover td{background:#fafffe}
       <div class="card">
         <div class="ch">
           <span class="ct">Locations en cours &amp; historique</span>
-          <div style="display:flex;gap:7px;flex-wrap:wrap">
+          <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">
+            <div class="vue-bascule no-print" role="group" aria-label="Affichage">
+              <button type="button" id="loc-vue-cartes" onclick="locChoisirVue('cartes')">Cartes</button>
+              <button type="button" id="loc-vue-liste" onclick="locChoisirVue('liste')">Liste</button>
+            </div>
             <button data-rc="neuf" class="btn bp sm" onclick="toggleLocForm()">+ Nouvelle location</button>
           </div>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:.75rem;flex-wrap:wrap">
           <div id="loc-status-filter" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;border:1px solid var(--gray-200);border-radius:7px;padding:5px 10px"></div>
-          <select id="loc-med-filter" onchange="renderLocs()" style="border:1px solid var(--gray-200);border-radius:7px;padding:6px 10px;font-size:.83rem">
+          <select id="loc-med-filter" onchange="renderLocs()" style="border:1px solid var(--gray-300);border-radius:12px;padding:0 12px;font-size:.95rem;min-height:48px;background:#fff">
             <option value="">Tous prescripteurs</option>
           </select>
-          <input type="text" id="loc-q" data-rc="recherche" placeholder="Rechercher…" style="border:1px solid var(--gray-200);border-radius:7px;padding:6px 10px;font-size:.83rem;flex:1;min-width:160px" oninput="renderLocs()">
+          <input type="search" id="loc-q" data-rc="recherche" placeholder="Rechercher un nom, un téléphone, un appareil…" style="border:1px solid var(--gray-300);border-radius:12px;padding:0 14px;font-size:1rem;min-height:48px;flex:1;min-width:200px" oninput="renderLocs()">
         </div>
         <div class="twrap" id="loc-table"></div>
       </div>
@@ -8356,6 +8386,70 @@ function locTh(col,txt,extra){
     +txt+'<span style="color:var(--g-mid);font-size:.7rem">'+fleche+'</span></th>';
 }
 
+// ── La liste des locations : en cartes ou en liste ──────────────────────────
+// Le choix est retenu PAR POSTE (localStorage) : la tablette du comptoir veut
+// des cartes, l'ordinateur du bureau une liste dense. Ce n'est pas une donnée
+// partagée, elle n'a rien à faire dans le blob. Sans stockage (navigation
+// privée), on retombe sur les cartes, sans erreur.
+let locVue=(function(){ try{ const v=localStorage.getItem('pilot.locVue'); return (v==='liste'||v==='cartes')?v:'cartes'; }catch(e){ return 'cartes'; } })();
+window.locChoisirVue=function(v){
+  if(v!=='cartes'&&v!=='liste') return;
+  locVue=v;
+  try{ localStorage.setItem('pilot.locVue', v); }catch(e){}
+  renderLocs();
+};
+function locMajBascule(){
+  ['cartes','liste'].forEach(function(v){
+    const b=document.getElementById('loc-vue-'+v); if(!b) return;
+    b.setAttribute('aria-pressed', String(locVue===v));
+    b.classList.toggle('on', locVue===v);
+  });
+}
+function locCarteHtml(l){
+  const a=locAlert(l);
+  const etat=locCautionEtat(l);
+  const nOrdo=(aUnScan(l)?1:0)+(l.renewals||[]).filter(aUnScan).length;
+  const nCom=(l.comments||[]).length;
+  const nRen=(l.renewals||[]).length;
+  const tel=locTel(l);
+  const caution = etat==='attente'
+    ? '<button type="button" class="loc-c-caution attente" onclick="locCautionRecue('+l.id+')">'
+      +ico('heure')+' Caution '+locCautionMontant(l)+' € en attente — toucher pour valider</button>'
+    : etat==='oui'
+      ? '<span class="loc-c-caution recue">'+ico('valider')+' Caution '+locCautionMontant(l)+' € reçue'
+        +(locCautionMode(l)?' · '+hEsc(CAUTION_MODE_LBL[locCautionMode(l)]):'')+'</span>'
+      : '<span class="loc-c-caution sans">Sans caution</span>';
+  return '<article class="loc-carte'+(a&&a.kind==='late'?' en-retard':'')+'">'
+    +'<div class="loc-c-tete">'
+      +'<div class="loc-c-qui"><b>'+hEsc(l.nom||'')+'</b> '+hEsc(l.prenom||'')
+        +'<div class="loc-c-sous">'+(tel?ico('telephone')+' '+hEsc(tel):'')
+          +(l.prescripteur?(tel?' · ':'')+ico('medecin')+' '+hEsc(l.prescripteur):'')+'</div></div>'
+      +'<span class="badge" style="'+locStatColor(l.status)+'">'+hEsc(l.status)+'</span>'
+    +'</div>'
+    +'<div class="loc-c-mat"><b>'+hEsc(locTypeLabel(l.type))+'</b>'
+      +(l.num?' · '+hEsc(l.num):'')
+      +(locOptsStr(l)!=='—'?'<div class="loc-c-sous">'+hEsc(locOptsStr(l))+'</div>':'')+'</div>'
+    +'<div class="loc-c-dates">'+(l.dateDebut?new Date(l.dateDebut).toLocaleDateString('fr-FR'):'—')
+      +' → <span'+(a?' style="color:'+a.color+';font-weight:700"':'')+'>'+locDateFin(l)+'</span>'
+      +(nRen?' <span class="badge" style="background:#fff3e0;color:#e65100">'+ico('renouveler')+' ×'+nRen+'</span>':'')
+      +(a?' <span class="badge" style="'+a.bg+'">'+ico('alerte')+' '+hEsc(a.label)+'</span>':'')+'</div>'
+    +caution
+    +'<div class="loc-c-actions no-print">'
+      +(locActif(l)?'<button type="button" class="btn bs" onclick="openRenouvellement('+l.id+')">'+ico('renouveler')+' Renouveler</button>'
+                   +'<button type="button" class="btn bw" onclick="openRetour('+l.id+')">'+ico('retour')+' Retour</button>':'')
+      +(l.status==='retourné'?'<button type="button" class="btn bp" onclick="cloturerLoc('+l.id+')">'+ico('valider')+' Clôturer</button>':'')
+      +'<button type="button" class="btn bs" onclick="genContratId('+l.id+')">'+ico('document')+' Contrat</button>'
+      +'<button type="button" class="btn bs btn-ico" onclick="openLocOrdos('+l.id+')" title="Ordonnances ('+nOrdo+')">'+ico('ordonnance')+(nOrdo?'<span class="loc-c-n">'+nOrdo+'</span>':'')+'</button>'
+      +'<button type="button" class="btn bs btn-ico" onclick="openLocComments('+l.id+')" title="Commentaires ('+nCom+')">'+ico('messagerie')+(nCom?'<span class="loc-c-n">'+nCom+'</span>':'')+'</button>'
+      +'<button type="button" class="btn bs btn-ico" onclick="editLoc('+l.id+')" title="Modifier">'+ico('modifier')+'</button>'
+      +'<button type="button" class="btn bd btn-ico" onclick="deleteLoc('+l.id+')" title="Supprimer">'+ico('corbeille')+'</button>'
+      +'<select class="loc-c-statut" aria-label="Statut du dossier" onchange="updLocStatus('+l.id+',this.value)">'
+        +LOC_STATUSES.map(function(s){ return '<option'+(l.status===s?' selected':'')+'>'+hEsc(s)+'</option>'; }).join('')
+      +'</select>'
+    +'</div>'
+  +'</article>';
+}
+
 function renderLocs(){
   ensureLocTypes();
   ensureLocProv();
@@ -8419,7 +8513,21 @@ function renderLocs(){
   if(q)f=f.filter(l=>rechCorrespond(q, l.nom, l.prenom, (l.prescripteur||''), locTypeLabel(l.type), (l.num||''), locProvLabel(l.provenance)));
   f.sort(locCompare);
 
-  document.getElementById('loc-table').innerHTML=`<table>
+  // Deux présentations des MÊMES dossiers, filtrés et triés de la même façon :
+  // en cartes pour le doigt (tablette du comptoir), en liste pour balayer
+  // beaucoup de lignes d'un coup d'œil. Seul l'habillage diffère ; les
+  // gestionnaires sont les mêmes et ne reçoivent que l'identifiant du dossier.
+  const hote=document.getElementById('loc-table');
+  locMajBascule();
+  hote.classList.toggle('loc-en-cartes', locVue==='cartes');
+  if(locVue==='cartes'){
+    hote.innerHTML=f.length
+      ? '<div class="loc-cartes">'+f.map(locCarteHtml).join('')+'</div>'
+      : '<div style="text-align:center;color:var(--gray-500);padding:1.5rem">Aucune location pour ce filtre</div>';
+    return;
+  }
+
+  hote.innerHTML=`<table>
     <thead><tr>${locTh('patient','Patient')}${locTh('prescripteur','Prescripteur')}${locThMateriel()}${locTh('num','N°')}${locTh('debut','Début')}${locTh('fin','Fin théorique')}${locTh('caution','Caution','text-align:center')}${locTh('statut','Statut')}<th class="no-print"></th></tr></thead>
     <tbody>${f.map(l=>{
       const a=locAlert(l);
