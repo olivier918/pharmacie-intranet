@@ -68,6 +68,15 @@
       ]
     },
     {
+      id: 'gale', label: 'Gale', sub: 'Traitement, linge et entourage',
+      serie: 'documents/fiches/gale-serie.pdf',
+      fiches: [
+        { n: '1', titre: 'Le traitement en comprimés (ivermectine)', file: 'documents/fiches/gale-1.pdf', tone: 'green', format: 'A5' },
+        { n: '2', titre: 'Le traitement en crème (perméthrine)', file: 'documents/fiches/gale-2.pdf', tone: 'amber', format: 'A5' },
+        { n: '3', titre: 'Linge, maison et entourage', file: 'documents/fiches/gale-3.pdf', tone: 'pink', format: 'A5' }
+      ]
+    },
+    {
       id: 'denutrition', label: 'Dénutrition', sub: 'Adulte · compléments nutritionnels oraux',
       serie: 'documents/fiches/denutrition-serie.pdf',
       fiches: [
