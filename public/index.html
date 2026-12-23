@@ -3268,7 +3268,8 @@ function ensureNatIds(){
   if(Array.isArray(medecins)) medecins.forEach(m=>{ if(m&&m.id==null) m.id='md:'+(m.nom||''); });
 }
 // Photographie des ids présents (appelée après chaque lecture serveur) — sert de référence pour détecter les suppressions.
-function snapIds(){ ensureNatIds(); SYNCED_COLLS.forEach(n=>{ _idSnap[n]=_idsOf(_collRef(n)); }); CAISSE_SUBS.forEach(s=>{ _idSnap['caisse.'+s]=_idsOf(caisse&&caisse[s]); }); PLPARAMS_SUBS.forEach(s=>{ _idSnap['plParams.'+s]=_idsOf(plParams&&plParams[s]); }); }
+function photoIds(){ ensureNatIds(); const o={}; SYNCED_COLLS.forEach(n=>{ o[n]=_idsOf(_collRef(n)); }); CAISSE_SUBS.forEach(s=>{ o['caisse.'+s]=_idsOf(caisse&&caisse[s]); }); PLPARAMS_SUBS.forEach(s=>{ o['plParams.'+s]=_idsOf(plParams&&plParams[s]); }); return o; }
+function snapIds(){ _idSnap=photoIds(); }
 // Détection centrale des suppressions : tout id présent à la dernière lecture et absent maintenant = tombstone.
 function diffTombstones(){ ensureNatIds(); const now=Date.now(); SYNCED_COLLS.forEach(n=>{ const prev=_idSnap[n]; if(!prev)return; const cur=_idsOf(_collRef(n)); prev.forEach(id=>{ if(!cur.has(id)) tombstones.push({c:n,id:id,t:now}); }); }); CAISSE_SUBS.forEach(s=>{ const prev=_idSnap['caisse.'+s]; if(!prev)return; const cur=_idsOf(caisse&&caisse[s]); prev.forEach(id=>{ if(!cur.has(id)) tombstones.push({c:'caisse.'+s,id:id,t:now}); }); }); PLPARAMS_SUBS.forEach(s=>{ const prev=_idSnap['plParams.'+s]; if(!prev)return; const cur=_idsOf(plParams&&plParams[s]); prev.forEach(id=>{ if(!cur.has(id)) tombstones.push({c:'plParams.'+s,id:id,t:now}); }); }); }
 function schedSave(){
@@ -3277,7 +3278,7 @@ function schedSave(){
   // silencieusement chaque saisie : rien n'etait envoye, rien n'etait dit, et
   // le travail disparaissait a la synchro suivante.
   if(!_dejaCharge){ alerteSauvegarde('non enregistre — rechargez la page'); return; }
-  _savePending=true; clearTimeout(_saveTimer);_saveTimer=setTimeout(saveAll,600);
+  _modifs++; _savePending=true; clearTimeout(_saveTimer);_saveTimer=setTimeout(saveAll,600);
 }
 // Creation ou changement d'etat : on n'attend pas les 600 ms du debounce. Ces
 // actions sont deliberees et rares ; les differer, c'est offrir une fenetre ou
@@ -3285,7 +3286,7 @@ function schedSave(){
 function saveNow(){
   if(_suppressSave) return;
   if(!_dejaCharge){ alerteSauvegarde('non enregistre — rechargez la page'); return; }
-  _savePending=true; clearTimeout(_saveTimer); saveAll();
+  _modifs++; _savePending=true; clearTimeout(_saveTimer); saveAll();
 }
 // fetch() ne lève PAS d'exception sur une réponse 401 ou 500 : sans vérifier
 // r.ok, un enregistrement refusé (session expirée, redéploiement en cours) était
@@ -3293,10 +3294,38 @@ function saveNow(){
 // disparaissait à la première synchro — sans le moindre message. D'où cette
 // vérification explicite, la réessaie, et le bandeau rouge.
 let _saveErrs=0;
+// UN SEUL ENVOI À LA FOIS PAR POSTE. Chaque envoi emporte tout le dossier
+// (17,5 Mo fin 2026) et le serveur les traite l'un après l'autre. Le 23/12/2026,
+// une série de « vu » cochés dans Contrôle de commande en a lancé jusqu'à trois
+// par seconde : ils se sont empilés, ont dépassé les 30 s, sont repartis, et
+// PostgreSQL a rempli son disque jusqu'à s'arrêter.
+// Ce qui est modifié pendant un envoi part donc dans le SUIVANT, en une fois,
+// quel que soit le nombre de clics. Un envoi emporte toujours l'état complet :
+// en regrouper dix ne perd rien.
+let _envoiEnCours=null;     // la promesse de l'envoi en vol
+let _envoiARefaire=false;   // quelque chose a été enregistré pendant ce vol
+let _modifs=0;              // compteur : a-t-on modifié depuis le départ de l'envoi ?
+// Rend true si tout ce qui était modifié à l'appel est persisté.
 async function saveAll(){
-  let ok=false, motif='';
+  _savePending=true;
+  if(_envoiEnCours){ _envoiARefaire=true; return _envoiEnCours; }
+  _envoiEnCours=(async function(){
+    let ok=false;
+    do{ _envoiARefaire=false; ok=await envoyerTout(); }while(ok && _envoiARefaire);
+    return ok;
+  })();
+  try{ return await _envoiEnCours; } finally { _envoiEnCours=null; }
+}
+async function envoyerTout(){
+  let ok=false, motif='', photo=null;
+  clearTimeout(_saveTimer);   // cet envoi emporte ce que le minuteur attendait
+  const modifsAuDepart=_modifs;
   try{
     diffTombstones();   // repère les suppressions locales depuis la dernière lecture serveur
+    // La référence se prend AU DÉPART : une fiche supprimée pendant l'envoi est
+    // partie avec lui. Photographiée à l'arrivée, son absence passerait pour
+    // normale, aucune suppression ne serait signalée, et la fiche reviendrait.
+    photo=photoIds();
     const r=await fetchDelai('/api/data',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({staffDB,patients,medecins,deliveries,threads,preps,prepTrame,prepExceptions,prepRotation,bpmList,locations,locTypes:locTypesDB,locProvenances:locProvDB,caisse,credits,labo,ADMIN,controles,controlesMail,retours,renouvellements,renouvArchives,perfadom,smsLog,smsTemplates,plParams,plPostes,plRotations,plContrats,plTrames,plExceptions,plDemandes,plReels,plNotifs,plClotures,journal,demandes,todoPerso,moments,agenda,liens,reunionThemes,reunions,depots,laboratoires,reactions,convos,messages,groupesMsg,litiges,facturesManq,smsProg,etiqFormats,etiqLibres,ruptures,cmdPasser,saModeles,saTaches,saIndics,ccControles,modulesParPoste,sonnetteRpi,tombstones,banque,bluestone:{nom:BLUESTONE.nom,mail:BLUESTONE.mail}})});
     if(r.ok){
@@ -3308,10 +3337,12 @@ async function saveAll(){
   }catch(e){ motif=(e&&e.name==='AbortError')?'le serveur ne répond pas':'serveur injoignable'; }
 
   if(ok){
-    snapIds();          // envoi réussi : la nouvelle référence = l'état qu'on vient de persister
+    _idSnap=photo;      // envoi réussi : la nouvelle référence = l'état qu'on vient de persister
     _saveErrs=0; alerteSauvegarde(null);
-    _savePending=false; // modifications persistées : la synchro peut reprendre
-    return;
+    // La synchro ne reprend que si rien n'a bougé pendant l'envoi : sinon elle
+    // remplacerait par la copie du serveur une saisie qui n'est pas partie.
+    if(!_envoiARefaire && _modifs===modifsAuDepart) _savePending=false;
+    return true;
   }
   // Échec : on GARDE _savePending à true (la synchro ne doit pas écraser la saisie
   // non enregistrée), on prévient, et on réessaie avec un délai croissant.
@@ -3320,6 +3351,7 @@ async function saveAll(){
   console.warn('Sauvegarde refusée:',motif);
   clearTimeout(_saveTimer);
   _saveTimer=setTimeout(saveAll, Math.min(30000, 3000*_saveErrs));
+  return false;
 }
 
 // Bandeau rouge permanent tant qu'une saisie n'est pas enregistrée.
@@ -9082,10 +9114,9 @@ async function repriseScansLocations(){
   // Enregistre le paquet en cours et attend sa confirmation par le serveur.
   const enregistrer=async function(){
     _savePending=true;
-    await saveAll();
+    const bon = await saveAll();
     // saveAll remet _savePending a false en cas de succes ; on regele aussitot
     // pour que la resynchronisation ne reprenne pas pendant le paquet suivant.
-    const bon = !_savePending;
     _savePending=true;
     return bon;
   };
@@ -9279,7 +9310,7 @@ async function retirerScansRepris(){
   const zone=document.getElementById('reprise-etat');
   const dire=function(m){ if(zone) zone.innerHTML=m; };
   let ote=0; const gardes=[];
-  const enregistrer=async function(){ _savePending=true; await saveAll(); const bon=!_savePending; _savePending=true; return bon; };
+  const enregistrer=async function(){ _savePending=true; const bon=await saveAll(); _savePending=true; return bon; };
 
   _savePending=true;
   try{
