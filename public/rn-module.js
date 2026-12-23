@@ -218,6 +218,10 @@
   /* Identite : civilite etroite, puis nom et prenom. En mobile, tout s'empile. */
   .rn-row-id{display:grid;grid-template-columns:130px 1fr 1fr;gap:14px;align-items:end}
   @media(max-width:700px){.rn-row-id{grid-template-columns:1fr}}
+  .rn-pj{display:inline-flex;align-items:center;gap:4px;color:#1D5C3A;font-weight:600;text-decoration:none;
+    background:#E9F5EE;border-radius:7px;padding:2px 8px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rn-pj:hover{text-decoration:underline}
+  .rn-pj-l{display:flex;align-items:center;gap:8px;margin-bottom:6px}
   .rn-hint{font-size:12px;color:#6b7a72;margin-top:4px}
   .rn-mailbox{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:#f6f8f7;border:1px solid #e2ebe5;border-radius:9px;padding:12px;max-height:240px;overflow:auto}
   .rn-note{background:#FFF3E0;border:1px solid #ffcc80;color:#8a4b00;border-radius:9px;padding:10px 12px;font-size:13px;margin-top:8px}
@@ -316,6 +320,10 @@
         <div class="rn-fg" id="rn-fg-remise"><label>Remise</label><select class="rn-inp" id="rn-remise"><option value="comptoir">Retrait au comptoir</option><option value="livraison">Livraison</option></select></div>
       </div>
       <div class="rn-fg"><label>Notes</label><input class="rn-inp" id="rn-notes" placeholder="Ex. : frigo, appeler avant…"></div>
+      <div class="rn-fg"><label for="rn-pj-fichier">Fichiers joints <span style="color:#6b7a72;font-weight:400">— ordonnance, courrier, devis… 8 Mo par fichier</span></label>
+        <div id="rn-pj-liste"></div>
+        <input type="file" id="rn-pj-fichier" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.docx,.xlsx,.doc,.xls" onchange="rnPjAjouter(this)">
+        <div class="rn-hint" id="rn-pj-etat"></div></div>
       <div class="rn-fg rn-chk" id="rn-fg-last" style="margin-bottom:13px"><input type="checkbox" id="rn-flast"><label style="margin:0" for="rn-flast">Dernier renouvellement possible (une nouvelle ordonnance sera à fournir avant le prochain renouvellement)</label></div>
       </div>
     </div>
@@ -519,8 +527,69 @@
   function rnMainHtml(it) {
     return '<div class="rn-who">' + rnEsc(it.nom) + ' ' + rnEsc(it.prenom) + '<span class="rn-dob">' + rnFmtFr(it.dob) + '</span>'
       + (it.lib ? '<span class="rn-lib">' + rnEsc(it.lib) + '</span>' : '') + '</div>' +
-      '<div class="rn-meta">' + (it.presc ? '<span>👨‍⚕️ ' + rnEsc(it.presc) + '</span>' : '') + (it.tel ? '<span>📞 ' + rnEsc(it.tel) + '</span>' : '') + (it.notes ? '<span>📝 ' + rnEsc(it.notes) + '</span>' : '') + '<span>' + rnBadges(it) + '</span></div>';
+      '<div class="rn-meta">' + (it.presc ? '<span>👨‍⚕️ ' + rnEsc(it.presc) + '</span>' : '') + (it.tel ? '<span>📞 ' + rnEsc(it.tel) + '</span>' : '') + (it.notes ? '<span>📝 ' + rnEsc(it.notes) + '</span>' : '') + '<span>' + rnBadges(it) + '</span>' + rnPjLiens(it) + '</div>';
   }
+  // ── LES FICHIERS JOINTS ─────────────────────────────────────────────────
+  // Même forme et même chemin que les pièces jointes d'une livraison (dPj…,
+  // dans index.html) : le contenu part dans le coffre, la fiche ne garde que
+  // l'identifiant, le nom et le type.
+  //
+  // La liste vit HORS de la fiche tant qu'on saisit : une fiche neuve n'existe
+  // pas encore, et une fiche ouverte peut être remplacée par la
+  // resynchronisation (piège n°5). C'est « Enregistrer » qui la pose.
+  let rnPJ = [];
+  let rnPjEnvois = 0;   // dépôts en route : enregistrer maintenant perdrait le fichier
+  let rnPjSaisie = 0;   // numéro du formulaire ouvert
+
+  // Un PDF ou une image s'ouvre dans un onglet ; un Word ou un Excel ne
+  // s'affiche pas, il se télécharge, sous son vrai nom.
+  function rnPjLien(x) {
+    const voir = /^image\/|^application\/pdf$/.test(x.mime || '');
+    return '<a class="rn-pj" href="/api/images/' + rnEsc(x.id) + '" target="_blank" rel="noopener"'
+      + (voir ? '' : ' download="' + rnEsc(x.nom || 'fichier') + '"') + ' title="' + rnEsc(x.nom || 'fichier') + '">📎 '
+      + rnEsc(x.nom || 'fichier') + '</a>';
+  }
+  function rnPjLiens(it) { return ((it && it.pj) || []).map(rnPjLien).join(''); }
+  function rnPjRendre() {
+    document.getElementById('rn-pj-liste').innerHTML = rnPJ.map(function (x, i) {
+      return '<div class="rn-pj-l">' + rnPjLien(x)
+        + '<button type="button" class="rn-btn rn-ghost rn-mini" onclick="rnPjRetirer(' + i + ')">Retirer</button></div>';
+    }).join('');
+    document.getElementById('rn-pj-etat').textContent = rnPjEnvois ? 'Envoi du fichier en cours…' : '';
+  }
+  window.rnPjAjouter = async function (input) {
+    const fichiers = Array.prototype.slice.call((input && input.files) || []);
+    if (input) input.value = '';
+    // Le formulaire peut être fermé, puis rouvert sur un AUTRE patient pendant
+    // l'envoi : le fichier ne doit alors se poser nulle part.
+    const saisie = rnPjSaisie;
+    for (const f of fichiers) {
+      if (saisie !== rnPjSaisie) return;
+      const mime = dPjMime(f);
+      if (!mime) { alert('« ' + f.name + ' » : ce type de fichier n’est pas accepté.\n\nPDF, image, Word ou Excel.'); continue; }
+      if (f.size > 8 * 1024 * 1024) { alert('« ' + f.name + ' » est trop lourd : 8 Mo au maximum.'); continue; }
+      rnPjEnvois++; rnPjRendre();
+      let erreur = '', id = '';
+      try {
+        const data = await dPjLireBase64(f);
+        const rep = await fetch('/api/images', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mime: mime, data: data }) });
+        const j = await rep.json().catch(function () { return null; });
+        if (rep.ok && j && j.ok && j.id) id = j.id;
+        else erreur = (j && j.error) || ('erreur ' + rep.status);
+      } catch (e) { erreur = 'fichier illisible ou serveur injoignable'; }
+      if (saisie !== rnPjSaisie) return;
+      rnPjEnvois--;
+      if (id) rnPJ.push({ id: id, nom: String(f.name || 'fichier').slice(0, 120), mime: mime,
+        taille: f.size, par: rnUser().id, le: new Date().toISOString() });
+      rnPjRendre();
+      if (erreur) alert('« ' + f.name + ' » n’a pas pu être joint : ' + erreur + '.');
+    }
+  };
+  // On détache, on ne détruit pas : le coffre est dédupliqué, les mêmes octets
+  // peuvent être la pièce d'une livraison ou d'un dépôt.
+  window.rnPjRetirer = function (i) { rnPJ.splice(i, 1); rnPjRendre(); };
+
   // Fabrique un bouton réduit à son icône. Le libellé n'est pas perdu : il
   // s'affiche au survol, et l'icône seule suffit dès qu'on a fait le geste deux fois.
   function rnIb(fn, it, ico, titre, cls) {
@@ -663,7 +732,7 @@
         ? '<span class="rn-badge rn-b-ponct">' + rnNature(x).ico + ' ' + rnNature(x).lbl + '</span>'
         : (x.remise === 'livraison' ? '<span class="rn-badge rn-b-liv">Livraison</span>' : '<span class="rn-badge rn-b-comp">Comptoir</span>')) +
       (x.notif ? '<span class="rn-badge rn-b-okpat">' + (x.notif.canal === 'sms' ? '💬 patient prévenu par SMS' : '✉️ patient prévenu par email') + '</span>' : '') +
-      '<span style="color:#6b7a72">' + rnEsc(x.outcome) + '</span></div>' +
+      '<span style="color:#6b7a72">' + rnEsc(x.outcome) + '</span>' + rnPjLiens(x) + '</div>' +
       '</div>' +
       (x.undo ? '<div class="rn-acts"><button class="rn-btn rn-ghost rn-mini" onclick="rnUnprepare(' + x.id + ')">↩ Repasser en « à préparer »</button></div>' : '') +
       '</div>';
@@ -702,7 +771,7 @@
     const g = i => document.getElementById(i); const v = (k, d = '') => it ? (it[k] == null ? d : it[k]) : d;
     g('rn-civ').value = v('civilite'); g('rn-nom').value = v('nom'); g('rn-prenom').value = v('prenom'); if(typeof dobPoser==='function') dobPoser('rn-dob', v('dob')); else g('rn-dob').value = v('dob'); g('rn-tel').value = v('tel');
     g('rn-mail').value = v('mail'); g('rn-adresse').value = v('adresse'); g('rn-lib').value = v('lib');
-    g('rn-date').value = it ? it.date : rnIso(rnAddDays(rnToday(), 28)); g('rn-cycle').value = it ? it.cycle : 28;
+    g('rn-date').value = it ? it.date : ''; rnDateProposee = ''; g('rn-cycle').value = it ? it.cycle : 28;
     g('rn-presc').value = v('presc'); g('rn-remise').value = v('remise', 'comptoir'); g('rn-notes').value = v('notes');
     g('rn-flast').checked = it ? !!it.dernier : false; g('rn-drop').style.display = 'none';
     const nat = (it && it.nature) || 'bpm';
@@ -713,6 +782,7 @@
     const vt = (it && it.ponctuel) ? 'ponctuel' : 'renouv';
     document.querySelectorAll('input[name="rn-type-r"]').forEach(function (r) { r.checked = (r.value === vt); });
     g('rn-cherche').value = '';
+    rnPjSaisie++; rnPjEnvois = 0; rnPJ = ((it && it.pj) || []).slice(); rnPjRendre();
     rnFormType();
     rnOpen('rn-ov-form');
   };
@@ -768,9 +838,18 @@
     const r = document.querySelector('input[name="rn-nature-r"]:checked');
     return r ? r.value : 'bpm';
   }
+  // La date proposée suit la nature de la fiche : un renouvellement revient dans
+  // un cycle, un événement ponctuel se note le jour où il se présente. Elle
+  // n'est remplacée que si personne n'y a touché — et jamais sur une fiche
+  // existante, dont la date est une décision.
+  let rnDateProposee = '';
   window.rnFormType = function () {
     const g = i => document.getElementById(i);
     const p = rnTypeVal() === 'ponctuel';
+    if (!rnEditId && g('rn-date').value === rnDateProposee) {
+      rnDateProposee = rnIso(p ? rnToday() : rnAddDays(rnToday(), 28));
+      g('rn-date').value = rnDateProposee;
+    }
     g('rn-fg-nature').style.display = p ? '' : 'none';
     g('rn-fg-cycle').style.display  = p ? 'none' : '';
     g('rn-fg-remise').style.display = p ? 'none' : '';
@@ -782,6 +861,7 @@
 
   window.rnSaveForm = function () {
     const g = i => document.getElementById(i);
+    if (rnPjEnvois) { rnToast('Un fichier est encore en cours d’envoi — patientez un instant.'); return; }
     const ponctuel = rnTypeVal() === 'ponctuel';
     const manque = [
       ['rn-nom', 'le nom'], ['rn-prenom', 'le prénom'],
@@ -807,7 +887,8 @@
       remise: ponctuel ? '' : g('rn-remise').value,
       notes: g('rn-notes').value.trim(),
       dernier: ponctuel ? false : g('rn-flast').checked,
-      ponctuel: ponctuel, nature: ponctuel ? rnNatureVal() : ''
+      ponctuel: ponctuel, nature: ponctuel ? rnNatureVal() : '',
+      pj: rnPJ.slice()
     };
     // updatedAt : indispensable pour que la fusion serveur (mergeById) sache quelle version est la plus récente.
     if (rnEditId) { const _it = rnList().find(x => x.id === rnEditId); if (_it) { Object.assign(_it, obj); _it.updatedAt = Date.now(); } rnToast('Ordonnance modifiée.'); }
@@ -1047,7 +1128,7 @@
   // ---------- finalisation + archivage ----------
   function rnArchive(it, outcome, mode, undo) {
     const u = rnUser();
-    rnArch().unshift({ id: rnNewId(), nom: it.nom, prenom: it.prenom, dob: it.dob, lib: it.lib, remise: mode || it.remise, ponctuel: !!it.ponctuel, nature: it.nature || '', prepDate: rnIso(rnToday()), byName: (u.prenom + ' ' + u.nom).trim() || u.id, byCol: u.col, outcome, undo: undo || null, updatedAt: Date.now() });
+    rnArch().unshift({ id: rnNewId(), nom: it.nom, prenom: it.prenom, dob: it.dob, lib: it.lib, remise: mode || it.remise, ponctuel: !!it.ponctuel, nature: it.nature || '', pj: (it.pj || []).slice(), prepDate: rnIso(rnToday()), byName: (u.prenom + ' ' + u.nom).trim() || u.id, byCol: u.col, outcome, undo: undo || null, updatedAt: Date.now() });
   }
   window.rnFinish = function (mode) {
     const it = rnList().find(x => x.id === rnCurId); if (!it) return;
